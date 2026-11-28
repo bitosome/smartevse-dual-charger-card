@@ -1008,12 +1008,15 @@ const chargedRow = '.smartevse_1 .plan-row[data-row="charged"]';
 const chargedText = () => root.querySelector(`${chargedRow} dd`)?.textContent.replace(/\s+/g, ' ').trim() || '';
 const historyLauncher = '.charging-history-launcher[data-action="open-history"]';
 check('what this charge has taken and cost is the Charged figure of the tile, and it is not a control',
-  root.querySelector(`${chargedRow} dt`)?.textContent === 'Charged' && /^19[.,]3\skWh · ≈ .*4[.,]28$/.test(chargedText()) &&
+  root.querySelector(`${chargedRow} dt`)?.textContent === 'Charged' && /^≈ .*4[.,]28 · 19[.,]3\skWh$/.test(chargedText()) &&
   !root.querySelector('.ev-row [data-action="open-history"], .ev-row .row-history') &&
   !root.querySelector('.session-cost, .charger-totals button') && !/Session estimate|Last session/.test(root.querySelector('.ev-row')?.textContent || ''));
 check('charging history has one entry: the row under the tiles',
   root.querySelectorAll('[data-action="open-history"]').length === 1 && root.querySelector(historyLauncher)?.getAttribute('aria-haspopup') === 'dialog' &&
   root.querySelector(`${historyLauncher} .launcher-title`)?.textContent === 'Charging history');
+// The sample charge is of 24 Oct: history is read as on the next day, inside its 30-day totals.
+const clockBefore = Date.now;
+Date.now = () => Date.parse('2026-10-25T12:00:00Z');
 click(historyLauncher);await new Promise(r=>setTimeout(r,30));
 const sessions = () => [...root.querySelectorAll('dialog .history-session')];
 check('the history row opens one list of charges for both chargers',
@@ -1035,6 +1038,7 @@ check('a charge shows its car, day and charger, and its total with the average p
   /Periods are recorded from integration 0\.0\.14\.0/.test(root.querySelector('dialog .cost-note')?.textContent || '') &&
   // Nothing is compared, so there is no badge and no comparison row; nothing is folded away.
   !sessions()[0].querySelector('.history-badge, .history-baseline, .history-result') && !root.querySelector('dialog details'));
+Date.now = clockBefore;
 // The periods a charge went through (integration 0.0.14.0): a timeline and one table row each.
 const realNow = Date.now;
 Date.now = () => Date.parse('2026-10-24T07:30:00Z');
@@ -1112,7 +1116,7 @@ Date.now = realNow;
 sampleRecord.cost = -1.25;sampleRecord.partial=true;sampleRecord.issues=['price_unavailable'];sampleRecord.unpriced_kwh=.3;
 el.hass=hass;await new Promise(r=>setTimeout(r,30));
 check('updated negative costs and missing-price warnings render',
-  /1[.,]25 · partial estimate$/.test(chargedText()) &&
+  /1[.,]25 · [\d.,]+\skWh · partial estimate$/.test(chargedText()) &&
   /1[.,]25$/.test(totalRow(root.querySelector('dialog .history-session[data-session="session-1"]'))[3]) &&
   // What is missing is said in plain lines under the table.
   same2([...root.querySelectorAll('dialog .history-session[data-session="session-1"] .history-note')].map((note) => note.textContent.replace(/[\d.,]+\s?kWh/, 'N kWh')),
@@ -1882,7 +1886,7 @@ await push();
 const CH2 = (key) => rows2(key).find((row) => row[0] === 'Charged');
 const saves2 = (key) => norm2(root2.querySelector(`.ev-node.${key} .plan-row[data-row="saving"] dd`)?.textContent ?? '');
 check('a planned tile states what is guaranteed, when it starts, what was charged, the total and what its plan saves',
-  sameRows(rows2('smartevse_1'), [['Guaranteed', `80% by ${t7}`], ['Next', 'Starts 21:00'], ['Charged', '14.2 kWh · ≈ €2.40'], ['Total', '≈ €4.91']]) &&
+  sameRows(rows2('smartevse_1'), [['Guaranteed', `80% by ${t7}`], ['Next', 'Starts 21:00'], ['Charged', '≈ €2.40 · 14.2 kWh'], ['Total', '≈ €4.91']]) &&
   // 0.9.0: each car's own saving is a figure on its tile, named with what it is compared with.
   saves2('smartevse_1') === '≈ €1.29 vs plug\u2011in' && root2.querySelector('.ev-node.smartevse_1 .plan-row[data-row="saving"]').dataset.tone === 'success' && root2.querySelector('.ev-node.smartevse_1 .plan-row[data-row="saving"] dt')?.textContent === 'Saves' &&
   !/Cost|Session estimate/i.test(root2.querySelector('.ev-row')?.textContent || '') && !!CH2('smartevse_2'));
@@ -2486,7 +2490,7 @@ const lanes3 = () => all3('.family-chart-lane').map((lane) => ({
   tones: [...lane.querySelectorAll('.family-chart-period')].map((period) => period.getAttribute('data-tone')),
   marker: !!lane.querySelector('.family-chart-lane-marker'), muted: lane.hasAttribute('data-muted') }));
 // Both chargers of this fixture carry the same metered session: what the charge has cost so far.
-const CH3 = ['Charged', '14.2 kWh · ≈ €2.40'];
+const CH3 = ['Charged', '≈ €2.40 · 14.2 kWh'];
 const rows3 = (key) => factRows(root3, key, norm);
 const note3 = (key) => norm(root3.querySelector(`.ev-node.${key} .charger-plan-line`)?.textContent);
 const title3 = () => norm(root3.querySelector('.status-title')?.textContent);
@@ -2615,8 +2619,9 @@ check('values split into a main figure and a second part without changing their 
   same(split3('Charging now', 'time'), ['now', 'Charging', 'Charging now']) &&
   same(split3('After Volvo XC40', 'time'), ['Volvo XC40', 'After', 'After Volvo XC40']) &&
   same(split3('Done', 'time'), ['Done', '', 'Done']) &&
-  same(split3('5.3 kWh · ≈ €1.84 · partial estimate'), ['5.3 kWh', '≈ €1.84 · partial estimate', '5.3 kWh · ≈ €1.84 · partial estimate']) &&
-  same(split3('≈ 47.1 kWh · ≈ €12.87'), ['≈ 47.1 kWh', '≈ €12.87', '≈ 47.1 kWh · ≈ €12.87']) &&
+  same(split3('≈ €1.84 · 5.3 kWh · partial estimate'), ['≈ €1.84', '5.3 kWh · partial estimate', '≈ €1.84 · 5.3 kWh · partial estimate']) &&
+  same(split3('≈ €12.87 · ≈ 47.1 kWh'), ['≈ €12.87', '≈ 47.1 kWh', '≈ €12.87 · ≈ 47.1 kWh']) &&
+  same(split3('17.9 kWh'), ['17.9 kWh', '', '17.9 kWh']) &&
   same(split3('Nothing yet'), ['Nothing yet', '', 'Nothing yet']) &&
   same(split3('80% by 7:00'), ['80%', 'by 7:00', '80% by 7:00']) &&
   same(split3('Reached · 80%'), ['80%', 'Reached', 'Reached · 80%']) &&
@@ -2636,9 +2641,10 @@ check('under the bar an extra level is short ("to 100%"), other extra texts are 
   el3._planScale([], 80) === '');
 check('Charged, the total and what the plan saves are three figures side by side, each with its main figure and a second part',
   same([...root3.querySelector('.ev-node.smartevse_1 .plan-stats').children].map((row) => row.getAttribute('data-row')), ['charged', 'cost', 'saving']) &&
-  same(parts3('smartevse_1', 'charged'), ['14.2 kWh', '≈ €2.40']) && same(parts3('smartevse_1', 'cost'), ['≈ €4.91', '']) &&
+  same(parts3('smartevse_1', 'charged'), ['≈ €2.40', '14.2 kWh']) && same(parts3('smartevse_1', 'cost'), ['≈ €4.91', '']) &&
   same(parts3('smartevse_1', 'saving'), ['≈ €1.29', 'vs plug\u2011in']) &&
-  norm(root3.querySelector('.ev-node.smartevse_1 .plan-row[data-row="charged"] .fact-main small')?.textContent) === 'kWh' &&
+  // 0.12.0: the money is the figure, the energy the quieter line under it.
+  !root3.querySelector('.ev-node.smartevse_1 .plan-row[data-row="charged"] .fact-main small') &&
   // What happens next is the status line of the tile, not a figure.
   !!root3.querySelector('.ev-node.smartevse_1 .charger-status .plan-next .plan-row[data-row="next"]') &&
   norm(root3.querySelector('.ev-node.smartevse_1 .charger-status dd')?.textContent) === 'Starts 21:00');
@@ -2811,10 +2817,10 @@ iAttrs.intelligent = payload11();
 await at3('2026-11-09T18:00:00Z');
 check('0.0.11.0: the Extra row names the level the plan reaches above the minimum and by when',
   same(rows3('smartevse_2'), [['Guaranteed', `80% by ${t7}`], ['Extra', `to ≈ 96% by ${t7}`], ['Next', `Starts ${planTime('2026-11-10T02:00:00+00:00')}`], CH3,
-    ['Planned', '≈ 28.4 kWh · ≈ €1.19']]) &&
+    ['Planned', '≈ €1.19 · ≈ 28.4 kWh']]) &&
   same(rows3('smartevse_1')[1], ['Extra', `none before ${t7}`]) && !/while cheap/.test(norm(root3.querySelector('ha-card')?.textContent)));
 check('0.0.11.0: the cost of a charge is two plain rows: what was charged so far and what is still planned',
-  same(rows3('smartevse_1').slice(3), [CH3, ['Planned', '≈ 27.9 kWh · ≈ €4.91']]) &&
+  same(rows3('smartevse_1').slice(3), [CH3, ['Planned', '≈ €4.91 · ≈ 27.9 kWh']]) &&
   !all3('.plan-row').some((row) => /Session estimate/i.test(row.textContent)) && !root3.querySelector('.ev-node .session-cost') &&
   saving3() === 'Both cars Saves ≈ €1.34 vs charging at plug\u2011in');
 check('0.0.11.0: the hero says the cars go on to the car limit, and the gauge speaks the level',
@@ -2845,7 +2851,7 @@ await at3('2026-11-10T06:20:00Z');
 check('0.0.11.0: a car at its minimum goes on charging; a car at its own limit says so',
   same(rows3('smartevse_1'), [['Guaranteed', 'Reached · 90%'], ['Extra', 'At the car’s limit'], ['Next', 'Done'], CH3]) &&
   same(rows3('smartevse_2'), [['Guaranteed', 'Reached · 70%'], ['Extra', `to ≈ 77% by ${t7}`], ['Next', `Charging until ${planTime('2026-11-10T07:00:00+00:00')}`], CH3,
-    ['Planned', '≈ 4.6 kWh · ≈ €1.11']]) &&
+    ['Planned', '≈ €1.11 · ≈ 4.6 kWh']]) &&
   title3() === 'Charging Volvo EX30' && support3() === 'Minimum reached · extra up to the car limit');
 check('there is one saving line, under the tiles, and no totals row',
   all3('.plan-saving').length === 1 && !!root3.querySelector('.ev-row + .plan-saving') && !root3.querySelector('.plan-totals'));
@@ -2929,7 +2935,7 @@ check('details · Plan: what is guaranteed, what follows above the minimum, and 
   same(detail3('plan'), [['Guaranteed', `80% by ${t7}`], ['Extra', `none before ${t7}`], ['21:00–22:00', 'Guaranteed'],
     [`23:00–${el3._formatClock('00:00')}`, 'Guaranteed']]) && !detailNote3('plan'));
 check('details · This charge: charged so far and since when, what is still planned, and the saving with its comparison',
-  same(detail3('charge'), [['Charged', CH3[1]], ['Since', el3._costTime('2026-11-08T21:00:00Z')], ['Planned', '≈ 27.9 kWh · ≈ €4.91'],
+  same(detail3('charge'), [['Charged', CH3[1]], ['Since', el3._costTime('2026-11-08T21:00:00Z')], ['Planned', '≈ €4.91 · ≈ 27.9 kWh'],
     ['Saves', '≈ €1.29 vs Charge with schedule']]));
 check('details · Charger keeps state, mode, the current offered and the current limit',
   same(detail3('charger').map((row) => row[0]), ['State', 'Mode', 'Current offered', 'Current limit']) && detail3('charger').every((row) => row[1]));
@@ -2941,7 +2947,7 @@ await click3('.ev-node.smartevse_2 > .charger-details');
 check('details of the second car: extra blocks read "Extra", a capacity-based estimate says so and is not a gate',
   same(detail3('plan'), [['Guaranteed', `80% by ${t7}`], ['Extra', `to ≈ 96% by ${t7}`],
     [`${planTime('2026-11-10T02:00:00+00:00')}–${el3._formatClock('04:00')}`, 'Guaranteed'], [`${planTime('2026-11-10T04:00:00+00:00')}–${el3._formatClock('04:30')}`, 'Extra']]) &&
-  same(detail3('charge').slice(2), [['Planned', '≈ 28.4 kWh · ≈ €1.19'], ['Saves', '≈ €0.92 vs Charge with schedule']]) &&
+  same(detail3('charge').slice(2), [['Planned', '≈ €1.19 · ≈ 28.4 kWh'], ['Saves', '≈ €0.92 vs Charge with schedule']]) &&
   same(detail3('planner'), [['Energy per percent', '0.55 kWh · from the battery capacity'], ['Charging power', '10.9 kW'], ['Estimates', 'Refining estimates · 2 of 3 charges']]) &&
   !/Learning|top.?up/i.test(root3.querySelector('dialog')?.textContent || ''));
 // A value the payload does not carry leaves its row out; nothing is made up.
@@ -3002,6 +3008,73 @@ check('0.11.0: details of a charger that cannot be read stay reachable and say s
   detail3('charger').length === 4 && detail3('charger').every((row) => row[1] === 'Unavailable'));
 delete iAttrs.smartevse_2_available;
 iAttrs.smartevse_2_plug_state = 'Connected';
+
+// Integration 0.0.19.0: the owner skips one car until it is unplugged; the other car keeps the plan.
+iAttrs.intelligent = payload11();
+await push3();
+const skip3 = (key) => root3.querySelector(`.ev-node.${key} > button.charger-skip[data-action="toggle-skip"]`);
+check('0.12.0: without the skip switch (an integration before 0.0.19.0) a tile has no skip button',
+  !root3.querySelector('.charger-skip'));
+iAttrs.intelligent.entities = { ...(iAttrs.intelligent.entities || {}), skip_charging: { smartevse_1: 'switch.skip1', smartevse_2: 'switch.skip2' } };
+iStates['switch.skip1'] = { entity_id: 'switch.skip1', state: 'off', attributes: {} };
+iStates['switch.skip2'] = { entity_id: 'switch.skip2', state: 'off', attributes: {} };
+await push3();
+check('0.12.0: every tile with a car has "Skip this charge", right above Charger details',
+  norm(skip3('smartevse_1')?.textContent) === 'Skip this charge' && norm(skip3('smartevse_2')?.textContent) === 'Skip this charge' &&
+  !!skip3('smartevse_1')?.nextElementSibling?.matches('button.charger-details[data-action="open-charger-details"]') &&
+  skip3('smartevse_1')?.getAttribute('aria-label') === 'Skip charging Volvo XC40' && skip3('smartevse_1')?.getAttribute('type') === 'button');
+iCalls.length = 0;
+await click3('.ev-node.smartevse_2 > button.charger-skip');
+const skipCall = iCalls.at(-1);
+// The integration answers with the car left out of the plan.
+Object.assign(iAttrs.intelligent.chargers.smartevse_2, { status: 'excluded', skipped: true, blocks: [], next_start: null, planned_kwh: null,
+  planned_cost: null, saving: null, session_cost: null, top_up: false, queue_after: null });
+iAttrs.intelligent.order = ['smartevse_1'];
+await push3();
+check('0.12.0: skipping turns the switch on; the tile says so and offers to charge the car again',
+  skipCall?.[0] === 'homeassistant' && skipCall?.[1] === 'turn_on' && skipCall?.[2]?.entity_id === 'switch.skip2' &&
+  norm(root3.querySelector('.ev-node.smartevse_2 .charger-status')?.textContent) === 'Skipped until unplugged' &&
+  norm(skip3('smartevse_2')?.textContent) === 'Charge this car' && skip3('smartevse_2')?.getAttribute('aria-label') === 'Charge Volvo EX30' &&
+  !note3('smartevse_2') && !root3.querySelector('.ev-node.smartevse_2 .plan-row[data-row="planned"]') &&
+  // The other car keeps its plan; with one car in it there is no line for both.
+  !!root3.querySelector('.ev-node.smartevse_1 .plan-row[data-row="planned"]') && !root3.querySelector('.plan-saving'));
+await click3('.ev-node.smartevse_2 > button.charger-details');
+check('0.12.0: the details of a skipped car say so in its plan', detailNote3('plan') === 'Skipped until unplugged');
+await closeDialog3();
+iCalls.length = 0;
+await click3('.ev-node.smartevse_2 > button.charger-skip');
+check('0.12.0: "Charge this car" turns the skip off',
+  iCalls.at(-1)?.[1] === 'turn_off' && iCalls.at(-1)?.[2]?.entity_id === 'switch.skip2' && iStates['switch.skip2'].state === 'off');
+// A write that fails is said on the tile, and the button is usable again.
+iService = () => Promise.reject(new Error('SmartEVSE 2 has no vehicle connected to skip'));
+await click3('.ev-node.smartevse_2 > button.charger-skip');
+check('0.12.0: a skip that fails says why on that tile',
+  norm(root3.querySelector('.ev-node.smartevse_2 .family-notice')?.textContent) === 'SmartEVSE 2 has no vehicle connected to skip' &&
+  !skip3('smartevse_2')?.disabled && !root3.querySelector('.ev-node.smartevse_1 .family-notice'));
+iService = applyCall;
+el3._skipError = {};
+// Every car skipped: the header says so, in Intelligent charging and in the other modes.
+const reasonBefore = iAttrs.charge_reason;
+iAttrs.charge_reason = 'intelligent_charging_skipped';
+await push3();
+const skippedTitle = title3();
+iAttrs.charge_reason = 'connected_evs_skipped';
+await push3();
+const blockedTitle = title3();
+iAttrs.charge_reason = 'smartevse_1_only_selected_ev_skipped';
+await push3();
+check('0.12.0: with every car skipped the header reads "Charging skipped"',
+  skippedTitle === 'Charging skipped' && blockedTitle === 'Charging skipped' && title3() === 'Selected vehicle skipped');
+iAttrs.charge_reason = reasonBefore;
+// Without a car there is nothing to skip.
+iAttrs.smartevse_2_plug_state = 'Disconnected';
+await push3();
+check('0.12.0: a charger without a car has no skip button', !skip3('smartevse_2') && !!skip3('smartevse_1'));
+iAttrs.smartevse_2_plug_state = 'Connected';
+delete iStates['switch.skip1'];
+delete iStates['switch.skip2'];
+iAttrs.intelligent = payload11();
+await push3();
 iAttrs.charging_costs.chargers.smartevse_2.session = session11;
 await closeDialog3();
 iAttrs.intelligent = payload11();

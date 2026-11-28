@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.12.0 — 2026-11-28
+
+Two requests of the owner after a week with 0.11.0. For SmartEVSE Dual Charger integration 0.0.19.0 (the skip switches); still built with `@bitosome/ha-card-ui` 1.11.0.
+
+**Money first**
+
+- In the **Charged** and **Planned** figures of a tile the cost is the large figure and the energy the line under it ("≈ €3.83" over "17.9 kWh · partial estimate"). The charger details use the same order. Without a price the energy stays the figure.
+
+**Skip this charge**
+
+- Every tile with a car has a **Skip this charge** row above Charger details. It turns on the charger's skip switch (integration 0.0.19.0): the car is not charged in any mode until it is unplugged, and Intelligent charging plans the other car alone.
+- A skipped car's tile reads "Skipped until unplugged" and its plan, Planned and Saves figures are gone; the row becomes **Charge this car**, which turns the skip off. The charger details say "Skipped until unplugged" in the plan.
+- With every car skipped the header reads "Charging skipped" ("Selected vehicle skipped" under a "SmartEVSE N only" policy).
+- A write that fails is said on that tile. Without the switch (an older integration) the row is not shown.
+
+**Tests**
+
+- A smoke check of the history read the 24 Oct sample charge "now": after 23 Nov it fell out of the 30-day totals and failed. It reads history on 25 Oct.
+
 ## 0.11.0 — 2026-11-17
 
 A review of the whole card for one thing: the same fact reads the same wherever it is shown, and nothing is reachable only in some states. No new data; works with integration 0.0.17.0 and older.

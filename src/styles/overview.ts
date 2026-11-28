@@ -177,8 +177,11 @@ export const OVERVIEW_CSS = `
   .plan-stats .plan-row[data-tone="caution"] .fact-main { color: color-mix(in srgb, var(--family-caution, var(--warning-color)) 58%, var(--primary-text-color)); }
   .compact { padding-bottom: 18px; }
   .compact .charger-status { margin-top: 3px; }
-  .charger-details { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 44px; margin-top: var(--medium-gap); padding: 0; border: 0; background: none; font: inherit; font-size: 12px; color: var(--secondary-text-color); cursor: pointer; }
-  .charger-details ha-icon { --mdc-icon-size: 20px; width: 20px; height: 20px; }
+  .charger-details, .charger-skip { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 44px; margin-top: var(--medium-gap); padding: 0; border: 0; background: none; font: inherit; font-size: 12px; color: var(--secondary-text-color); cursor: pointer; }
+  .charger-details ha-icon, .charger-skip ha-icon { --mdc-icon-size: 20px; width: 20px; height: 20px; }
+  /* Skip this charge (integration 0.0.19.0) sits right above Charger details: one group of tile actions. */
+  .charger-skip + .charger-details, .charger-skip + .family-notice + .charger-details { margin-top: 0; }
+  .charger-skip + .family-notice { margin-top: 4px; }
   .charger-diagnostics { margin: 0; display: grid; gap: 12px; font-size: 13px; line-height: 1.5; }
   .charger-diagnostics div { display: flex; justify-content: space-between; gap: 16px; }
   .charger-diagnostics dt { color: var(--secondary-text-color); }

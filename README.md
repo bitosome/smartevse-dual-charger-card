@@ -2,7 +2,7 @@
 
 Standalone Lovelace card for the SmartEVSE Dual Charger Home Assistant integration.
 
-Version: `0.11.0`
+Version: `0.12.0`
 
 This repository contains only the frontend card and local preview assets.
 
@@ -13,6 +13,7 @@ This repository contains only the frontend card and local preview assets.
 - **No prices (0.10.3, integration 0.0.17.0).** When no hour has a known price, Intelligent charging follows "Charge with schedule": the card shows the notice "No prices · charging follows Charge with schedule" and the schedule's status, and nothing planned (no periods in the chart, no plan rows or saving on the tiles).
 - One layout. With **Intelligent charging** enabled the plan chart sits above the charger tiles; without it the card is the same tiles without the chart.
 - One tile per charger: charger, vehicle, status and battery percentage, the shared battery meter, then short labelled facts. **Charged** (what this charge has taken and cost since plug-in) is shown for every connected car in every mode. History opens from the one row under the tiles. A charger without a car is a compact tile with its name, its state and the way to its details (0.11.0); past charges are in history. Unavailable and faulted chargers are identified explicitly.
+- **Skip this charge** (0.12.0, integration 0.0.19.0) is on every tile with a car, above Charger details. It keeps that car from charging in every mode until it is unplugged: the tile reads "Skipped until unplugged", its plan is gone, and Intelligent charging works out the plan, the totals and the saving again for the other car alone. **Charge this car** on the same row undoes it. With every car skipped the header reads "Charging skipped". An integration older than 0.0.19.0 has no skip switch, and the row is not shown.
 - **Charger details** opens a dialog with everything about one charger in short sections: the car, its plan, this charge, the charger (State, Mode, Current offered, Current limit) and what the planner uses. It opens for every charger in every state (0.11.0). Offered current is the charger pilot setting, not measured current or power consumption.
 - Space Hub shared surfaces, radii, theme colors and underglow helpers. Glow colors and effects follow the controller's physical WLED configuration.
 - Responsive: the two charger tiles stack on a phone and sit side by side on a wide card. In a car tile the guaranteed level and the extra level sit under the battery bar, and Charged, Planned and Saves are three figures side by side (rows in a narrow tile). **Saves** is that car's own figure and is shown whatever its size (0.10.2): "≈ €0.07 vs schedule", "≈ €0.00" when the plan costs the same, and **Costs more** ("≈ €0.12 than schedule") when it costs more than the comparison. It is missing only when the integration has no saving it can stand behind (unknown battery level, missing or forecast prices).
@@ -239,11 +240,12 @@ and its price.
     tomorrow's prices are due, "At the car’s limit", "Car stopped charging", or "none before
     07:00". No row when the minimum is the car's own limit or the level is unknown.
   - **Next**: "Starts 22:00", "Charging until 23:00", "After Volvo XC40", "Done".
-  - **Charged**: what this charge has taken and cost so far since plug-in ("29.4 kWh · ≈
-    €7.57"), from the charger's metered session. It is shown for every connected car in
+  - **Charged**: what this charge has cost and taken so far since plug-in ("≈ €7.57" over
+    "29.4 kWh": the money is the figure, the energy the line under it, 0.12.0), from the
+    charger's metered session. Without a price the energy is the figure. It is shown for every connected car in
     every mode (Force charge, Schedule, Intelligent). A car that has not charged since it
     was plugged in has no Charged figure: the charge before it is not this car's.
-  - **Planned**: what the plan still charges and what that costs ("≈ 4.6 kWh · ≈ €1.11").
+  - **Planned**: what the plan still costs and charges ("≈ €1.11" over "≈ 4.6 kWh", 0.12.0).
     With an integration older than 0.0.11.0 one **Total** row shows the figure for the whole
     charge instead.
 

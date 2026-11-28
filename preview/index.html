@@ -777,6 +777,11 @@
         planned_cost: "sensor.smartevse_dual_charger_intelligent_planned_cost",
         planned_saving: "sensor.smartevse_dual_charger_intelligent_planned_saving",
         next_charge: "sensor.smartevse_dual_charger_intelligent_next_charge",
+        // Integration 0.0.19.0: skip one car until it is unplugged.
+        skip_charging: {
+          smartevse_1: "switch.smartevse_dual_charger_smartevse_1_skip_charging",
+          smartevse_2: "switch.smartevse_dual_charger_smartevse_2_skip_charging",
+        },
       };
       function buildIntelligentScenario() {
         const hour = 3600000;
@@ -813,6 +818,8 @@
         snapshot["switch.smartevse_dual_charger_force_charge"] = entity("off");
         snapshot["switch.smartevse_dual_charger_charge_with_schedule"] = entity("off");
         snapshot[intelligentEntities.intelligent_charge] = entity("on");
+        snapshot[intelligentEntities.skip_charging.smartevse_1] = entity("off");
+        snapshot[intelligentEntities.skip_charging.smartevse_2] = entity("off");
         snapshot["sensor.real_electricity_price_hourly_prices_yesterday"] = priceList(-1);
         snapshot["sensor.real_electricity_price_hourly_prices_today"] = priceList(0);
         snapshot["sensor.real_electricity_price_hourly_prices_tomorrow"] = priceList(1);
@@ -873,6 +880,8 @@
         "switch.smartevse_dual_charger_force_charge_by_price",
         "switch.smartevse_dual_charger_force_charge_timer",
         "switch.smartevse_dual_charger_intelligent_charging",
+        "switch.smartevse_dual_charger_smartevse_1_skip_charging",
+        "switch.smartevse_dual_charger_smartevse_2_skip_charging",
         // Integration 0.0.9.x only; the layout test adds this entity for the legacy state.
         "switch.smartevse_dual_charger_intelligent_top_up",
       ]);
@@ -996,6 +1005,24 @@
         const currentPrice = Number(states["sensor.real_electricity_price_current_price"]?.state);
         const acceptablePrice = Number(states["number.smartevse_dual_charger_acceptable_price"]?.state);
         const intelligentOn = isOn("switch.smartevse_dual_charger_intelligent_charging");
+        // Integration 0.0.19.0: a skipped car is left out of the plan; the other car keeps its own.
+        const base = scenarios[currentScenario]?.[controllerEntity]?.attributes?.intelligent;
+        if (attrs.intelligent && base?.chargers && base.entities?.skip_charging) {
+          const chargers = {};
+          for (const [key, entry] of Object.entries(base.chargers)) {
+            chargers[key] = entry && isOn(base.entities.skip_charging[key])
+              ? { ...entry, status: "excluded", skipped: true, blocks: [], next_start: null, planned_kwh: null, planned_cost: null,
+                  session_cost: null, saving: null, top_up: false, top_up_cost: null, extra_soc: null, queue_after: null }
+              : entry && { ...entry, skipped: false };
+          }
+          const kept = Object.keys(chargers).filter((key) => chargers[key] && !chargers[key].skipped);
+          const sum = (field) => kept.reduce((total, key) => total + (Number(chargers[key][field]) || 0), 0);
+          if (kept.length) chargers[kept[0]].queue_after = null;
+          attrs.intelligent = { ...attrs.intelligent, chargers, order: base.order.filter((key) => kept.includes(key)),
+            totals: { ...base.totals, cost: Math.round(sum("session_cost") * 100) / 100, saving: Math.round(sum("saving") * 100) / 100,
+              energy_kwh: Math.round(sum("planned_kwh") * 10) / 10 },
+            status: kept.length ? base.status : "skipped" };
+        }
         if (attrs.intelligent) {
           // 0.0.9.x: top_up.enabled mirrors the top-up switch. From 0.0.10.0 the integration owns it.
           const legacyTopUp = states["switch.smartevse_dual_charger_intelligent_top_up"];
@@ -1011,7 +1038,7 @@
             : forceTimerOn ? "force_timer" : "force_charge";
         } else if (intelligentOn && attrs.intelligent) {
           attrs.charge_allowed = false;
-          attrs.charge_reason = "intelligent_waiting_for_planned_slot";
+          attrs.charge_reason = attrs.intelligent.status === "skipped" ? "intelligent_charging_skipped" : "intelligent_waiting_for_planned_slot";
         } else if (scheduleOn) {
           attrs.charge_allowed = scheduleWindowOn && (!schedulePriceOn || currentPrice <= acceptablePrice);
           attrs.charge_reason = !scheduleWindowOn

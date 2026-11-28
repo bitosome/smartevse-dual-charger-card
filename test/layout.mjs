@@ -195,6 +195,13 @@ const STATES = {
     for (const slot of ctx.plan.slots) if (Date.parse(slot.start) >= knownUntil) slot.kind = 'forecast';
     ctx.plan.forecast_used = true;
   },
+  // Integration 0.0.19.0: the EX30 is skipped until it is unplugged; the XC40 keeps the plan.
+  'one-car-skipped': (ctx) => {
+    ctx.states['switch.smartevse_dual_charger_smartevse_2_skip_charging'].state = 'on';
+    Object.assign(ctx.plan.chargers.smartevse_2, { status: 'excluded', skipped: true, blocks: [], next_start: null, planned_kwh: null,
+      planned_cost: null, saving: null, session_cost: null, top_up: false, queue_after: null });
+    ctx.plan.order = ['smartevse_1'];
+  },
   'twelve-hour': (ctx) => {
     ctx.locale.language = 'en-US';
     ctx.locale.time_format = '12';

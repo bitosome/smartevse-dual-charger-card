@@ -14,7 +14,7 @@ import {
 import { buildGlow, type PulseColors } from "./shared/glow";
 import { ChargeHistory, chargedIntervals, joinIntervals, withLiveState } from "./charge-history";
 
-const CARD_VERSION = "0.11.0";
+const CARD_VERSION = "0.12.0";
 
 // String twin of the shared pendingIndicator(); this card renders through unsafeHTML.
 const PENDING_INDICATOR = `<span class="family-pending-indicator" aria-hidden="true"></span>`;
@@ -55,6 +55,10 @@ const PAUSED_BY_FORCE = "Paused by Force charge";
 const NO_PRICES_SCHEDULE = `No prices · charging follows ${SCHEDULE_MODE}`;
 const NOTHING_CHARGED = "Nothing yet";
 const NO_CHARGING_PLANNED = "No charging planned";
+// A car the owner skipped until it is unplugged (integration 0.0.19.0).
+const SKIPPED_TEXT = "Skipped until unplugged";
+const SKIP_ICON = "mdi:skip-next-circle-outline";
+const RESUME_ICON = "mdi:play-circle-outline";
 // The parts a charge went through (integration 0.0.14.0), as history names them.
 const HISTORY_PART_LABELS: Record<string, string> = {
   guaranteed: "Guaranteed", extra: "Extra", schedule: "Schedule", force: "Force charge", other: "Other",
@@ -243,6 +247,9 @@ class SmartEVSEFlowCard extends LitElement {
   private _settingsBusy = false;
   private _settingsSession = 0;
   private get _writePending() { return this._settingsBusy || this._forceWizardBusy; }
+  // The charger whose skip switch is being written, and what went wrong per charger.
+  private _skipPending = "";
+  private _skipError: Record<string, string> = {};
   private _schedulePriceGate = false;
   private _forcePlanEnabled = false;
   private _forceNowTimer = false;
@@ -405,6 +412,34 @@ class SmartEVSEFlowCard extends LitElement {
   _intelligent(): Record<string, any> | null {
     const value = this._attr(this._config?.controller_entity, "intelligent");
     return value && typeof value === "object" && !Array.isArray(value) ? value : null;
+  }
+
+  // The switch that skips the car on one charger until it is unplugged (integration 0.0.19.0),
+  // when it is there and readable. It works in every mode, so it is not an Intelligent setting.
+  _skipEntity(key): string | null {
+    const id = this._intelligent()?.entities?.skip_charging?.[key];
+    return typeof id === "string" && ["on", "off"].includes(this._state(id)) ? id : null;
+  }
+
+  _skipped(key): boolean {
+    const id = this._skipEntity(key);
+    return id ? this._state(id) === "on" : this._intelligent()?.chargers?.[key]?.skipped === true;
+  }
+
+  async _toggleSkip(key) {
+    const entityId = this._skipEntity(key);
+    if (!entityId || this._skipPending) return;
+    this._skipPending = key;
+    this._skipError = { ...this._skipError, [key]: "" };
+    this._render();
+    try {
+      await this._setSwitchState(entityId, this._state(entityId) !== "on");
+    } catch (error) {
+      this._skipError = { ...this._skipError, [key]: error instanceof Error && error.message ? error.message : "Unable to change this charge." };
+    } finally {
+      this._skipPending = "";
+      this._render();
+    }
   }
 
   // Config overrides win; otherwise the ids the integration publishes in intelligent.entities.
@@ -709,7 +744,7 @@ class SmartEVSEFlowCard extends LitElement {
     if (!charger || typeof charger !== "object") return { note: null, rows: [] };
     const status = String(charger.status || "");
     if (status === "identifying") return { note: { text: "Identifying vehicle" }, rows: [] };
-    if (status === "excluded") return { note: { text: "Not planned · charge policy" }, rows: [] };
+    if (status === "excluded") return { note: { text: charger.skipped === true ? SKIPPED_TEXT : "Not planned · charge policy" }, rows: [] };
     if (charger.car_timer) return { note: { text: "Car’s own charging timer is on", tone: "warning" }, rows: [] };
     if (status === "not_accepting" || charger.not_accepting) return { note: { text: "Car isn’t accepting charge", tone: "warning" }, rows: [] };
     const estimated = charger.estimated === true;
@@ -753,8 +788,10 @@ class SmartEVSEFlowCard extends LitElement {
       if (amount) rows.push({ id: "cost", label: "Total", value: `≈ ${amount}${charger.includes_forecast ? " forecast" : ""}` });
     } else if (plannedKwh >= 0.1 && !estimated) {
       const amount = this._formatMoney(charger.planned_cost, payload.currency);
-      rows.push({ id: "planned", label: "Planned", value: [`≈ ${formatHassNumber(this._hass, plannedKwh, { digits: 1 })} kWh`,
-        amount ? `≈ ${amount}${charger.includes_forecast ? " forecast" : ""}` : ""].filter(Boolean).join(" · ") });
+      // The money is the figure and the energy the line under it (0.12.0), as in Charged.
+      rows.push({ id: "planned", label: "Planned", value: [amount ? `≈ ${amount}` : "",
+        `≈ ${formatHassNumber(this._hass, plannedKwh, { digits: 1 })} kWh`,
+        amount && charger.includes_forecast ? "forecast" : ""].filter(Boolean).join(" · ") });
     }
     return { note, rows };
   }
@@ -773,7 +810,7 @@ class SmartEVSEFlowCard extends LitElement {
     if (!payload || (chargeReason && !chargeReason.startsWith("intelligent_"))) return null;
     // Reasons with a title of their own, which says more than the plan does.
     if (["intelligent_identifying_vehicle", "intelligent_excluded_by_policy", "intelligent_not_accepting", "intelligent_vehicle_not_accepting",
-      "intelligent_planned_outlet_unavailable", "intelligent_waiting_for_connected_ev"].includes(chargeReason)) return null;
+      "intelligent_planned_outlet_unavailable", "intelligent_waiting_for_connected_ev", "intelligent_charging_skipped"].includes(chargeReason)) return null;
     const chargers = this._intelligentChargers();
     const connected = [ev1, ev2].filter((ev) => ev.connected);
     if (!connected.length) return [ev1, ev2].every((ev) => ev.available) ? { title: "Waiting for a vehicle", support: "" } : null;
@@ -1338,6 +1375,7 @@ class SmartEVSEFlowCard extends LitElement {
         this._entitySnapshot(intelligentIds.plannedSaving),
         this._entitySnapshot(intelligentIds.nextCharge),
       ],
+      skip: ["smartevse_1", "smartevse_2"].map((key) => this._entitySnapshot(this._intelligent()?.entities?.skip_charging?.[key])),
       controller: this._entitySnapshot(this._config.controller_entity, controllerAttrs),
       price: this._entitySnapshot(this._config.price_entity),
       // The chart's hourly prices and the charger state sensors change rarely: their update time is enough.
@@ -2791,7 +2829,7 @@ class SmartEVSEFlowCard extends LitElement {
   _intelligentCarSummary(charger, payload, now = Date.now()) {
     const status = String(charger?.status || "");
     if (status === "identifying") return "Identifying vehicle";
-    if (status === "excluded") return "Not planned · charge policy";
+    if (status === "excluded") return charger?.skipped === true ? SKIPPED_TEXT : "Not planned · charge policy";
     if (charger?.car_timer) return "Car’s own charging timer is on";
     if (status === "not_accepting" || charger?.not_accepting) return "Car isn’t accepting charge";
     const soc = this._num(charger?.soc);
@@ -3371,7 +3409,8 @@ class SmartEVSEFlowCard extends LitElement {
     return formatHassCurrency(this._hass, record.cost, { currency: record.currency, digits: 2 });
   }
 
-  // "12.4 kWh · ≈ €0.92": what the charger's metered session since plug-in has taken and cost.
+  // "≈ €0.92 · 12.4 kWh": what the charger's metered session since plug-in has cost and taken.
+  // The money comes first (0.12.0); without a price the energy is the figure.
   _chargedValue(record) {
     if (!record || typeof record !== "object") return "";
     const energy = this._num(record.energy_kwh);
@@ -3379,7 +3418,7 @@ class SmartEVSEFlowCard extends LitElement {
     if (energy < 0.05) return NOTHING_CHARGED;
     const amount = this._costAmount(record);
     // A session with gaps (time not observed, hours without a price) says so.
-    return [`${formatHassNumber(this._hass, energy, { digits: 1 })} kWh`, amount === UNAVAILABLE_TEXT ? "" : `≈ ${amount}`,
+    return [amount === UNAVAILABLE_TEXT ? "" : `≈ ${amount}`, `${formatHassNumber(this._hass, energy, { digits: 1 })} kWh`,
       record.partial ? "partial estimate" : ""].filter(Boolean).join(" · ");
   }
 
@@ -3786,8 +3825,10 @@ class SmartEVSEFlowCard extends LitElement {
   _evNode(ev) {
     const record = this._costData()?.chargers?.[ev.key]?.session;
     const vehicleTitle = this._vehicleTitle(ev);
+    const skipEntity = ev.connected ? this._skipEntity(ev.key) : null;
+    const skipped = ev.connected && this._skipped(ev.key);
     const status = !ev.available ? "Unavailable" : ev.hasError ? "Charger error" : !ev.connected ? "No vehicle connected"
-      : ev.isCharging ? "Charging" : ev.sessionComplete ? "Session complete" : ev.active ? "Ready to charge" : "Connected · waiting";
+      : skipped ? SKIPPED_TEXT : ev.isCharging ? "Charging" : ev.sessionComplete ? "Session complete" : ev.active ? "Ready to charge" : "Connected · waiting";
     const visual = this._wledVisuals(this._entity(this._config.controller_entity)?.attributes || {});
     // Plan facts: only for a healthy charger, and not while Force charge overrides the plan.
     const payload = this._isIntelligentPlanActive() ? this._intelligent() : null;
@@ -3807,7 +3848,8 @@ class SmartEVSEFlowCard extends LitElement {
     }) : "";
     const plan = ev.connected && planCharger ? this._intelligentTileRows(ev) : { note: null, rows: [] };
     const rows: Array<{ id: string; label: string; value: string; tone?: string }> = [...plan.rows];
-    const note = plan.note ? `<p class="charger-plan-line"${plan.note.tone ? ` data-tone="${this._safe(plan.note.tone)}"` : ""}>${plan.note.tone === "warning" ? WARNING_GLYPH : ""}${this._wrapGlue(plan.note.text)}</p>` : "";
+    // A skipped car says so in its status line; the plan's note would repeat it.
+    const note = plan.note && !skipped ? `<p class="charger-plan-line"${plan.note.tone ? ` data-tone="${this._safe(plan.note.tone)}"` : ""}>${plan.note.tone === "warning" ? WARNING_GLYPH : ""}${this._wrapGlue(plan.note.text)}</p>` : "";
     if (ev.connected) {
       // What this charge has taken and cost so far: the charger's metered session since plug-in.
       // The ledger opens a session with the first charging; until then its newest record is the
@@ -3855,6 +3897,9 @@ class SmartEVSEFlowCard extends LitElement {
           ${meter}${scale}
           ${ev.hasError ? `<p class="charger-message" role="status">${this._safe(ev.error)}</p>` : !ev.available ? `<p class="charger-message">Status cannot be read. Check the charger connection.</p>` : ""}
           ${note || facts ? `<div class="charger-plan">${note}${facts}</div>` : ""}
+          ${skipEntity ? `<button class="charger-skip" type="button" data-action="toggle-skip" data-charger="${this._safe(ev.key)}"${this._skipPending === ev.key ? ` disabled aria-busy="true"` : ""}
+            aria-label="${this._safe(`${skipped ? "Charge" : "Skip charging"} ${vehicleTitle}`)}">${skipped ? "Charge this car" : "Skip this charge"}<ha-icon icon="${skipped ? RESUME_ICON : SKIP_ICON}" aria-hidden="true"></ha-icon></button>` : ""}
+          ${this._skipError[ev.key] ? this._notice("error", this._skipError[ev.key]) : ""}
           <button class="charger-details" type="button" data-action="open-charger-details" aria-haspopup="dialog" data-charger="${this._safe(ev.key)}" aria-label="${this._safe(ev.smartevseName)} charger details">
             Charger details<ha-icon icon="${UI_ICONS.details}" aria-hidden="true"></ha-icon>
           </button>
@@ -3940,6 +3985,13 @@ class SmartEVSEFlowCard extends LitElement {
       switch (chargeReason) {
         case "all_connected_evs_complete":
           return "All charging sessions complete";
+        // Every connected car is skipped until it is unplugged (integration 0.0.19.0).
+        case "intelligent_charging_skipped":
+        case "connected_evs_skipped":
+          return "Charging skipped";
+        case "smartevse_1_only_selected_ev_skipped":
+        case "smartevse_2_only_selected_ev_skipped":
+          return "Selected vehicle skipped";
         case "smartevse_api_unavailable":
         case "smartevse_1_api_unavailable":
         case "smartevse_2_api_unavailable":
@@ -4508,6 +4560,10 @@ class SmartEVSEFlowCard extends LitElement {
       event.preventDefault();
       event.stopPropagation();
       const { action, entity, value, mode, charger } = element.dataset;
+      if (action === "toggle-skip") {
+        if (charger) await this._toggleSkip(charger);
+        return;
+      }
       if (action === "open-charger-details") {
         if (charger) this._openRootDialog(`charger:${charger}`, element);
         return;
