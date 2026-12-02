@@ -1955,6 +1955,43 @@ for (const [name, saving, label, value, tone] of savingCases) {
 }
 check('a tile shows its own car\'s saving whatever its size, and says when the plan costs more', wrongSavings.length === 0);
 if (wrongSavings.length) console.log(wrongSavings);
+// 0.13.0, owner 2026-12-02: the EX30 tile lost its saving figure after its charger dropped off
+// the API, so it showed Charged and Planned only. A figure that cannot be stood behind stays,
+// reads "Not known" and says why, wherever the saving is shown.
+const unknownCases = [
+  ['data not observed (integration 0.0.20.0)', { saving_unknown: 'incomplete' }, 'Saves', 'Not known · partial data'],
+  ['other modes charged', { saving_unknown: 'mixed' }, 'Saves', 'Not known · other modes charged'],
+  ['no comparison', { saving_unknown: 'no_comparison' }, 'Saves', 'Not known · no comparison'],
+  ['an unknown reason from a newer integration', { saving_unknown: 'something_new' }, 'Saves', 'Not known · no comparison'],
+  ['a plan on forecast prices', { includes_forecast: true, saving: 0.4 }, 'Saves', 'Not known · forecast prices'],
+  ['a finished charge', { saving_unknown: 'incomplete', blocks: [] }, 'Saved', 'Not known · partial data'],
+  ['nothing to compare', { saving_unknown: null }, undefined, ''],
+];
+const wrongUnknown = [];
+for (const [name, values, label, value] of unknownCases) {
+  iAttrs.intelligent = basePayload();
+  Object.assign(iAttrs.intelligent.chargers.smartevse_1, { saving: null }, values);
+  await push();
+  const row = root2.querySelector('.ev-node.smartevse_1 .plan-row[data-row="saving"]');
+  const got = [row?.querySelector('dt')?.textContent, saves2('smartevse_1'), row?.dataset.tone];
+  if (JSON.stringify(got) !== JSON.stringify([label, value, undefined])) wrongUnknown.push(`${name}: ${JSON.stringify(got)}`);
+}
+check('a saving that is not known keeps its figure and says why', wrongUnknown.length === 0);
+if (wrongUnknown.length) console.log(wrongUnknown);
+iAttrs.intelligent = basePayload();
+Object.assign(iAttrs.intelligent.chargers.smartevse_1, { saving: null, saving_unknown: 'incomplete' });
+await push();
+check('the charger details and the Intelligent page say the same about a saving that is not known',
+  el2._chargerSaving(iAttrs.intelligent.chargers.smartevse_1, iAttrs.intelligent)?.value === 'Not known · partial data' &&
+  /· saving not known$/.test(el2._intelligentMoneyLine(iAttrs.intelligent.chargers.smartevse_1, iAttrs.intelligent)) &&
+  // The two cars' line under the tiles needs both savings.
+  !root2.querySelector('.plan-saving'));
+iAttrs.intelligent = basePayload();
+Object.assign(iAttrs.intelligent.chargers.smartevse_1, { soc: null, soc_source: 'unknown', estimated: true, saving: null, saving_unknown: 'incomplete' });
+await push();
+check('a plan for an unknown battery level still claims no saving, not even an unknown one',
+  !root2.querySelector('.ev-node.smartevse_1 .plan-row[data-row="saving"]'));
+iAttrs.intelligent = basePayload();
 iAttrs.intelligent = basePayload();
 iAttrs.intelligent.baseline_kind = 'schedule';
 iAttrs.intelligent.chargers.smartevse_1.saving = -0.12;

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.13.0 — 2026-12-02
+
+The owner's request after the morning of 2 Dec: the EX30 tile showed Charged and Planned but no saving, while the XC40 tile showed one. The figures a tile shows no longer depend on whether a number happened to be available. For SmartEVSE Dual Charger integration 0.0.20.0 (`saving_unknown`); still built with `@bitosome/ha-card-ui` 1.11.0.
+
+**A saving is never just left out**
+
+- A car with a Charged or Planned figure always has its **Saves** / **Saved** figure. When the integration cannot stand behind the saving it reads **Not known**, with why: "partial data" (the charge has gaps, the same fact as "partial estimate" under Charged), "other modes charged", "forecast prices", "hours without a price" or "no comparison".
+- The charger details say the same in their Saves row, and the Intelligent page's car line reads "total ≈ €… · saving not known".
+- With one car's saving not known, the Intelligent page's total reads "Saves vs … Not known", and the two-car line under the tiles is left out (it needs both).
+- A plan for an unknown battery level still claims no money: no saving, not even a "Not known" one.
+
+**Tests**
+
+- 3 new smoke checks (every reason, finished and still charging, details and page, the estimated plan) and a new layout state `saving-not-known` at 320/360/390 px, dark and light.
+
 ## 0.12.0 — 2026-11-28
 
 Two requests of the owner after a week with 0.11.0. For SmartEVSE Dual Charger integration 0.0.19.0 (the skip switches); still built with `@bitosome/ha-card-ui` 1.11.0.

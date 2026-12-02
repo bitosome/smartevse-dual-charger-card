@@ -14,7 +14,7 @@ import {
 import { buildGlow, type PulseColors } from "./shared/glow";
 import { ChargeHistory, chargedIntervals, joinIntervals, withLiveState } from "./charge-history";
 
-const CARD_VERSION = "0.12.0";
+const CARD_VERSION = "0.13.0";
 
 // String twin of the shared pendingIndicator(); this card renders through unsafeHTML.
 const PENDING_INDICATOR = `<span class="family-pending-indicator" aria-hidden="true"></span>`;
@@ -54,6 +54,15 @@ const PAUSED_BY_FORCE = "Paused by Force charge";
 // Integration 0.0.17.0: without any known price the plan is not used (overridden_by "schedule").
 const NO_PRICES_SCHEDULE = `No prices · charging follows ${SCHEDULE_MODE}`;
 const NOTHING_CHARGED = "Nothing yet";
+// A saving the integration cannot stand behind (0.13.0): the figure stays, with why.
+const SAVING_NOT_KNOWN = "Not known";
+const SAVING_UNKNOWN_REASONS: Record<string, string> = {
+  incomplete: "partial data", // the same fact as "partial estimate" under Charged
+  mixed: "other modes charged",
+  forecast: "forecast prices",
+  prices: "hours without a price",
+  no_comparison: "no comparison",
+};
 const NO_CHARGING_PLANNED = "No charging planned";
 // A car the owner skipped until it is unplugged (integration 0.0.19.0).
 const SKIPPED_TEXT = "Skipped until unplugged";
@@ -675,6 +684,7 @@ class SmartEVSEFlowCard extends LitElement {
     if (!amount) return "";
     if (entry.includes_forecast) return `total ≈ ${amount} forecast`;
     const saving = this._chargerSaving(entry, payload, true, now);
+    if (saving?.unknown) return `total ≈ ${amount} · saving not known`;
     return saving ? `total ≈ ${amount} · ${saving.label.toLowerCase()} ≈ ${saving.amount}` : `total ≈ ${amount}`;
   }
 
@@ -1144,7 +1154,10 @@ class SmartEVSEFlowCard extends LitElement {
     const keys = Object.keys(chargers);
     const totals = payload.totals && typeof payload.totals === "object" ? payload.totals : {};
     if (totals.partial || totals.includes_forecast || keys.some((key) => chargers[key].estimated === true)) return "";
-    const counted = [ev1, ev2].filter((ev) => ev?.connected && this._chargerSaving(chargers[ev.key], payload, true, now));
+    const counted = [ev1, ev2].filter((ev) => {
+      const saving = ev?.connected ? this._chargerSaving(chargers[ev.key], payload, true, now) : null;
+      return saving && !saving.unknown;
+    });
     if (counted.length < 2) return "";
     const planned = counted.some((ev) => this._blocks(chargers[ev.key]).some((block) => block.end > now));
     const saving = this._savingParts(totals.saving, payload.currency, !planned);
@@ -3106,12 +3119,15 @@ class SmartEVSEFlowCard extends LitElement {
       const totalCost = keys.length && !totals.partial && !estimated ? this._formatMoney(totals.cost, currency) : "";
       const planned = keys.some((key) => this._blocks(chargers[key]).some((block) => block.end > now));
       const totalSaving = keys.length && !totals.partial && !totals.includes_forecast && !estimated ? this._savingParts(totals.saving, currency, !planned) : null;
+      // One car's saving not known: the total is not known either (0.13.0), and says so.
+      const savingUnknown = !totalSaving && !estimated && keys.some((key) => this._chargerSaving(chargers[key], payload, true, now)?.unknown);
       const totalRows = noPrices ? "" : [
         estimated && totalEnergy !== null && totalEnergy > 0
           ? `<div><dt>Planned energy</dt><dd>≈ ${this._safe(formatHassNumber(this._hass, totalEnergy, { digits: totalEnergy >= 10 ? 0 : 1, unit: "kWh" }))}</dd></div>` : "",
         // Charged so far and still planned, like each car's own line.
         totalCost ? `<div><dt>Total cost</dt><dd>≈ ${this._safe(totalCost)}${totals.includes_forecast ? " forecast" : ""}</dd></div>` : "",
-        totalSaving ? `<div${totalSaving.tone ? ` data-tone="${totalSaving.tone}"` : ""}><dt>${this._safe(`${totalSaving.label} ${totalSaving.more ? "than" : "vs"} ${baselineName(payload?.baseline_kind)}`)}</dt><dd>≈ ${this._safe(totalSaving.amount)}</dd></div>` : "",
+        totalSaving ? `<div${totalSaving.tone ? ` data-tone="${totalSaving.tone}"` : ""}><dt>${this._safe(`${totalSaving.label} ${totalSaving.more ? "than" : "vs"} ${baselineName(payload?.baseline_kind)}`)}</dt><dd>≈ ${this._safe(totalSaving.amount)}</dd></div>`
+          : savingUnknown ? `<div><dt>${this._safe(`${planned ? "Saves" : "Saved"} vs ${baselineName(payload?.baseline_kind)}`)}</dt><dd>${SAVING_NOT_KNOWN}</dd></div>` : "",
       ].join("");
       const policyEntity = this._config.charge_policy_entity;
       const firstLabel = order.length >= 2 ? order[0].replace("smartevse_", "SmartEVSE ") : "";
@@ -3758,13 +3774,34 @@ class SmartEVSEFlowCard extends LitElement {
   // it can stand behind. The figure is this car's own, so it is shown whatever its size
   // (0.10.2): a plan that costs more than the comparison says so, one that costs the same
   // reads "≈ €0.00". The tile, the charger details and the Intelligent page read it from here.
-  _chargerSaving(charger, payload, short = false, now = Date.now()): { label: string; value: string; amount: string; more: boolean; tone?: string } | null {
-    if (!charger || charger.estimated === true || charger.partial || charger.includes_forecast) return null;
+  _chargerSaving(charger, payload, short = false, now = Date.now()): { label: string; value: string; amount: string; more: boolean; tone?: string; unknown?: boolean } | null {
+    // A plan for an unknown battery level is energy, not money: it claims no saving at all.
+    if (!charger || charger.estimated === true) return null;
     // With nothing left to charge the plan has saved it.
-    const parts = this._savingParts(charger.saving, payload?.currency, !this._blocks(charger).some((block) => block.end > now));
+    const finished = !this._blocks(charger).some((block) => block.end > now);
+    // A car that has charged or has a plan always has the figure (0.13.0): when the
+    // saving cannot be stood behind it reads "Not known" and says why, the same on the
+    // tile, in the charger details and on the Intelligent page.
+    const reason = this._savingUnknownReason(charger);
+    if (reason) {
+      return { label: finished ? "Saved" : "Saves", amount: "", more: false, unknown: true,
+        value: `${SAVING_NOT_KNOWN} · ${SAVING_UNKNOWN_REASONS[reason] || SAVING_UNKNOWN_REASONS.no_comparison}` };
+    }
+    const parts = this._savingParts(charger.saving, payload?.currency, finished);
     if (!parts) return null;
     const baseline = short ? baselineShort(payload?.baseline_kind) : baselineName(payload?.baseline_kind);
     return { ...parts, value: parts.more ? `≈ ${parts.amount} ${short ? "than" : "more than"} ${baseline}` : `≈ ${parts.amount} vs ${baseline}` };
+  }
+
+  // Why a car's saving is not shown, or "" when it is (or when there is nothing to compare).
+  // The card's own rules come first: a plan on forecast prices or with hours without a
+  // price is not priced as a saving. Then the integration's reason (0.0.20.0), which it
+  // gives only for a car that has charged or has a plan.
+  _savingUnknownReason(charger): string {
+    if (!charger || typeof charger !== "object") return "";
+    if (charger.includes_forecast) return "forecast";
+    if (charger.partial) return "prices";
+    return typeof charger.saving_unknown === "string" && charger.saving_unknown ? charger.saving_unknown : "";
   }
 
   // Facts of a charger tile as label/value rows: a car without a known level, a charger without a car.
@@ -3861,7 +3898,9 @@ class SmartEVSEFlowCard extends LitElement {
       }
       // What this car's plan saves, and compared with what (the whole plan's is under the tiles).
       const saving = planCharger ? this._chargerSaving(planCharger, payload, true) : null;
-      if (saving && plan.rows.length) rows.push({ id: "saving", ...saving });
+      // A saving that is not known goes beside the money it is about: Charged or Planned.
+      const money = rows.some((row) => ["charged", "planned", "cost"].includes(row.id));
+      if (saving && plan.rows.length && (!saving.unknown || money)) rows.push({ id: "saving", ...saving });
     }
     // A charger without a car is its name, its state and the way to its details (0.11.0: the
     // details open for every charger); past charges are in history.

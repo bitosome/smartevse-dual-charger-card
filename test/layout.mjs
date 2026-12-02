@@ -202,6 +202,17 @@ const STATES = {
       planned_cost: null, saving: null, session_cost: null, top_up: false, queue_after: null });
     ctx.plan.order = ['smartevse_1'];
   },
+  // Card 0.13.0 with integration 0.0.20.0, owner 2026-12-02: a saving that is not known keeps
+  // its figure beside Charged and Planned, with the longest reason.
+  'saving-not-known': (ctx) => {
+    Object.assign(ctx.attrs, { smartevse_1_state: 'Charging', smartevse_1_charge_current: 16, active_smartevse_raw: 'smartevse_1',
+      charge_allowed: true, charge_reason: 'intelligent_charging' });
+    ctx.plan.chargers.smartevse_1.status = 'charging';
+    ctx.plan.chargers.smartevse_1.blocks[0] = { start: new Date(ctx.now - ctx.hour / 2).toISOString(), end: new Date(ctx.now + ctx.hour).toISOString(), top_up: false };
+    Object.assign(ctx.plan.chargers.smartevse_1, { saving: null, saving_unknown: 'incomplete' });
+    Object.assign(ctx.plan.chargers.smartevse_2, { saving: null, saving_unknown: 'mixed' });
+    ctx.plan.totals.saving = null;
+  },
   'twelve-hour': (ctx) => {
     ctx.locale.language = 'en-US';
     ctx.locale.time_format = '12';
