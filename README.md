@@ -184,7 +184,7 @@ and its price.
   tiles: today and tomorrow from midnight, one bar per hour in the shared price colours (past,
   current and coming hours in blue, green at or below the cheap limit), H and L over the
   highest and lowest price, and the price with four decimals in the head. It is built from
-  the shared helpers of `@bitosome/ha-card-ui` (1.11.0), so both cards draw it the same way.
+  the shared helpers of `@bitosome/ha-card-ui` (1.14.0), so both cards draw it the same way.
   - **Prices** come from the hourly price lists of the price integration: the sensors next
     to the configured `price_entity` (`…current_price` → `…hourly_prices_today`, as the
     integration finds them), else `sensor.real_electricity_price_hourly_prices_yesterday`,

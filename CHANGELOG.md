@@ -1,10 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.14.0 — 2026-12-30
 
 - Space Hub look: charger tiles, the saving of both cars and Charging history use the family tile face, 16px corners and 8px gaps.
 - Charger states, errors and links use the readable text tones.
-- Needs `@bitosome/ha-card-ui` 1.14.0.
+- Uses `@bitosome/ha-card-ui` 1.14.0.
 
 ## 0.13.0 — 2026-12-02
 
