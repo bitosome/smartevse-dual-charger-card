@@ -9,7 +9,7 @@ export const OVERVIEW_CSS = `
   .flow-stage {
     container: charging-overview / inline-size;
     isolation: isolate;
-    gap: var(--large-gap);
+    gap: var(--tile-gap);
   }
   .house-node, .ev-row { z-index: auto; }
   .status-hero { padding: 16px; min-height: 0; clip-path: none; overflow: visible; }
@@ -20,7 +20,7 @@ export const OVERVIEW_CSS = `
     gap: var(--large-gap); margin-bottom: 12px;
     font-size: 12px; font-weight: 600; color: var(--secondary-text-color);
   }
-  .edit-plan { display: inline-flex; align-items: center; flex-shrink: 0; gap: 6px; color: var(--primary-color); }
+  .edit-plan { display: inline-flex; align-items: center; flex-shrink: 0; gap: 6px; color: var(--family-accent-text); }
   .edit-plan ha-icon { --mdc-icon-size: 18px; width: 18px; height: 18px; }
   /* The header (0.9.0): title and mode chip; no hero. */
   .overview-header { display: grid; gap: 10px; padding: 2px 4px 0; }
@@ -40,7 +40,7 @@ export const OVERVIEW_CSS = `
   /* The status of a state the tiles do not tell: one line, its notes and pills, on a panel. */
   .overview-header .status-copy:not(.family-visually-hidden) { display: grid; gap: 8px; padding: 12px 14px; border-radius: 16px; background: var(--sdc-surface-panel); }
   .overview-header .status-title { margin: 0; font-size: 13px; font-weight: 400; line-height: 1.4; letter-spacing: 0; color: var(--secondary-text-color); overflow-wrap: anywhere; }
-  .overview-header.visual-error .status-title { color: var(--family-error, var(--error-color)); }
+  .overview-header.visual-error .status-title { color: var(--family-error-text); }
   .overview-header .status-copy[hidden] { display: none; }
   /* The chip names the mode; the group's own label chip would say it twice. */
   .overview-header .status-pill-group-label { display: none; }
@@ -61,22 +61,24 @@ export const OVERVIEW_CSS = `
   .status-pill-group-label { flex: 0 0 auto; white-space: nowrap; }
   .status-pill-group .plan-note { max-width: 100%; color: var(--secondary-text-color); order: 2; }
   .status-runtime-pills { margin: 0; }
-  .ev-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--large-gap); margin: 0; align-items: start; }
+  .ev-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--tile-gap); margin: 0; align-items: start; }
   .ev-node { padding: 16px 16px 0; clip-path: none; overflow: visible; }
   .charger-heading { display: flex; align-items: center; gap: var(--large-gap); min-width: 0; }
   .charger-icon {
-    width: 44px; height: 44px; flex: 0 0 44px; display: grid; place-items: center;
-    border-radius: var(--tile-border-radius); background: var(--chip-background-color); color: var(--secondary-text-color);
+    width: 46px; height: 46px; flex: 0 0 46px; display: grid; place-items: center;
+    border-radius: 14px; background: var(--disc-rest); color: var(--secondary-text-color);
   }
   .charger-icon ha-icon { --mdc-icon-size: 24px; height: 24px; width: 24px; }
   .charger-copy { flex: 1; min-width: 0; }
   /* break-word, never "anywhere": "anywhere" shrinks min-content and wraps one letter per line. */
-  .charger-name { overflow-wrap: break-word; color: var(--secondary-text-color); font-size: 11px; font-weight: 600; line-height: 1.45; }
-  .vehicle-name { margin: 3px 0 6px; font-size: 17px; line-height: 1.3; font-weight: 600; overflow-wrap: break-word; letter-spacing: -.015em; }
+  .charger-name { overflow-wrap: break-word; color: var(--secondary-text-color); font-size: 12px; font-weight: 600; line-height: 1.45; }
+  .vehicle-name { margin: 3px 0 6px; font-size: 17px; line-height: 1.3; font-weight: 600; overflow-wrap: break-word; }
   .charger-status { overflow-wrap: break-word; display: flex; align-items: center; gap: 6px; color: var(--secondary-text-color); font-size: 12px; line-height: 1.5; }
   .state-dot { height: 6px; width: 6px; flex: 0 0 6px; border-radius: 50%; background: currentColor; }
-  .tone-charging .charger-status, .tone-complete .charger-status { color: var(--family-success); }
-  .tone-error .charger-status { color: var(--family-error); }
+  .tone-charging .charger-status, .tone-complete .charger-status { color: var(--family-success-text); }
+  .tone-error .charger-status { color: var(--family-error-text); }
+  .tone-charging .state-dot, .tone-complete .state-dot { background: var(--family-success); }
+  .tone-error .state-dot { background: var(--family-error); }
   .tone-unavailable .charger-status { color: var(--family-unavailable); }
   .visual-charging .charger-icon { color: var(--family-success); }
   .charger-totals { min-width: 0; text-align: right; flex: 0 0 auto; }
@@ -195,7 +197,7 @@ export const OVERVIEW_CSS = `
   .details-section .charger-diagnostics dd { flex: 1 1 auto; overflow-wrap: break-word; }
   .advanced-settings { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px; border: 0; background: transparent; color: var(--secondary-text-color); font: inherit; font-size: 13px; margin-top: var(--large-gap); cursor: pointer; }
   .advanced-settings { gap: 8px; text-align: left; position: relative; z-index: 1; background: var(--sdc-surface-panel); }
-  .charging-history-launcher { margin-top: 0; padding: 12px 16px; border-radius: 16px; }
+  .charging-history-launcher { margin-top: 0; padding: 12px 16px; border-radius: var(--tile-border-radius); background: var(--sdc-surface-control); color: var(--primary-text-color); }
   .advanced-settings span { flex: 1; }
   .settings-panel .setting-tile { grid-template-columns: auto minmax(0, 1fr) auto; }
   .setting-next { --mdc-icon-size: 18px; width: 18px; height: 18px; color: var(--secondary-text-color); }
@@ -267,7 +269,7 @@ export const OVERVIEW_CSS = `
   .plan-stats .fact-sep { display: none; }
   /* The mode sheet: each way to charge says what it does. */
   .wizard-option-title { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
-  .wizard-option-tag { font-size: 10px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--primary-color); }
+  .wizard-option-tag { font-size: 10px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--family-accent-text); }
   .wizard-option-description, .wizard-option-detail { display: block; font-size: 12px; font-weight: 400; line-height: 1.45; color: var(--secondary-text-color); white-space: normal; }
   .wizard-option-detail { color: var(--primary-text-color); font-variant-numeric: tabular-nums; }
   .wizard-option-main { align-items: flex-start; text-align: left; }
@@ -288,11 +290,11 @@ export const OVERVIEW_CSS = `
   .row-history:focus-visible { outline-offset: -8px; }
   /* What the plans of both cars save together: a slim foreground surface (opaque, above the
      glows) under the tiles, named on the left with the figure on the right. */
-  .plan-saving { position: relative; z-index: 1; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; margin: 0; padding: 10px 16px; border-radius: 12px; background: var(--sdc-surface-panel);
+  .plan-saving { position: relative; z-index: 1; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; margin: 0; padding: 10px 16px; border-radius: var(--tile-border-radius); background: var(--sdc-surface-control);
     font-size: 12px; line-height: 1.4; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
   .plan-saving-value { color: var(--primary-text-color); text-align: right; }
-  .plan-saving[data-tone="success"] .plan-saving-value { color: color-mix(in srgb, var(--family-success, var(--success-color)) 68%, var(--primary-text-color)); }
-  .plan-saving[data-tone="caution"] .plan-saving-value { color: color-mix(in srgb, var(--family-caution, var(--warning-color)) 58%, var(--primary-text-color)); }
+  .plan-saving[data-tone="success"] .plan-saving-value { color: var(--family-success-text); }
+  .plan-saving[data-tone="caution"] .plan-saving-value { color: var(--family-caution-text); }
   @container charger-facts (max-width: 250px) {
     .plan-rows { grid-template-columns: minmax(0, 1fr); }
   }

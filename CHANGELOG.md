@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Space Hub look: charger tiles, the saving of both cars and Charging history use the family tile face, 16px corners and 8px gaps.
+- Charger states, errors and links use the readable text tones.
+- Needs `@bitosome/ha-card-ui` 1.14.0.
+
 ## 0.13.0 — 2026-12-02
 
 The owner's request after the morning of 2 Dec: the EX30 tile showed Charged and Planned but no saving, while the XC40 tile showed one. The figures a tile shows no longer depend on whether a number happened to be available. For SmartEVSE Dual Charger integration 0.0.20.0 (`saving_unknown`); still built with `@bitosome/ha-card-ui` 1.11.0.
