@@ -504,7 +504,7 @@ for (const theme of THEMES) {
           // At work: the brighter face, only while it charges. A car that waits keeps the resting face under its glow.
           if (node.classList.contains('on') !== !!node.closest('.visual-charging')) problems.push(`the face of ${name} does not follow its charging`);
           if (disc && Math.abs(box(disc).width - (node.classList.contains('compact') ? 36 : 52)) > 1) problems.push(`the disc of ${name} is ${Math.round(box(disc).width)}px wide`);
-          const level = node.querySelector('.battery-value');
+          const level = node.querySelector('.charger-heading .family-main-value');
           if (level && (Math.abs(tile.right - 12 - box(level).right) > 1 || Number.parseFloat(getComputedStyle(level).fontSize) < 30)) problems.push(`the battery level of ${name} is not at the end of its tile in the size of a main value`);
           // The tile ends where its content ends.
           const bottom = Math.max(...[...node.children].filter((child) => box(child).height > 0).map((child) => box(child).bottom));
@@ -642,13 +642,19 @@ for (const [width, dear] of WIDTHS.flatMap((width) => [[width, 0], [width, 200]]
     if (options.some((option) => option.scrollWidth > option.clientWidth + 1)) found.push('a selector label is cut');
     // The totals of 30 days: tiles with a disc, one figure on one line, inside its tile.
     const totals = [...body.querySelectorAll('.history-totals > .family-device-face')];
+    if (totals.some((tile) => getComputedStyle(tile.querySelector('.family-device-value')).fontSize !== '18px')) found.push('a total is not in the size of every other tile');
+    // On a phone, and with three digits, the energy and its cost share a row and the charges go under them.
+    // Three digits on a small phone: the cost goes under the other two.
+    const halves = width < 450 || dear;
+    const beside = totals[width === 320 && dear ? 2 : 1];
+    if (new Set(totals.map((tile) => Math.round(box(tile).top))).size !== (halves ? 2 : 1) || Math.abs(box(totals[0]).top - box(beside).top) > 1 || (halves && Math.abs(box(totals[0]).width - box(beside).width) > 1)) found.push('the totals are not laid out in halves');
     if (totals.length !== 3 || totals.some((tile) => !tile.querySelector('.family-device-disc ha-icon'))) found.push('the totals are not three tiles with a disc');
+    if (Math.abs(Math.max(...totals.map((tile) => box(tile).right)) - box(body).right) > 1) found.push('the totals do not reach the edge of the page');
     for (const tile of totals) {
       const value = tile.querySelector('.family-device-value');
       const text = document.createRange();
       text.selectNodeContents(value);
       if (text.getBoundingClientRect().right > box(tile).right - 4 || text.getBoundingClientRect().left < box(tile.querySelector('.family-device-disc')).right || box(value).height > 26) found.push(`the total "${value.textContent.trim()}" does not fit its tile`);
-      if (Math.abs(box(tile).right - box(body).right) > 1 && tile === totals.at(-1)) found.push('the totals do not reach the edge of the page');
     }
     for (const node of body.querySelectorAll('*')) if (getComputedStyle(node).textTransform !== 'none') found.push(`"${node.textContent.trim().slice(0, 20)}" is not written as it is ("kWh")`);
     const lefts = new Set();
@@ -716,20 +722,24 @@ for (const width of [320, 374, 500]) {
       if (!body) return ['the page did not open'];
       const box = (node) => node.getBoundingClientRect();
       const shown = (node) => box(node).height > 1;
-      const content = body.querySelector('.dialog-content, .modal-options, .cost-history');
+      const content = body.querySelector('.dialog-content, .cost-history');
       for (const row of body.querySelectorAll('.family-row')) {
         const label = row.querySelector('strong')?.textContent.trim();
         if (box(row).height < 44) found.push(`"${label}" is ${Math.round(box(row).height)}px tall`);
-        // A choice out of a list is its words in a tinted row: no icon, no check.
-        if (row.matches('.modal-option')) {
-          if (row.querySelector('ha-icon') || !row.matches('.family-toggle[aria-pressed]')) found.push(`"${label}" is not a plain choice`);
-          continue;
-        }
         const disc = row.firstElementChild;
         if (!disc.matches('.family-row-disc') || Math.abs(box(disc).width - box(disc).height) > 1 || Math.abs(box(disc).left - box(row).left - 12) > 1) found.push(`"${label}" does not start with its disc`);
         // Beside a switch of its own the chevron follows the name; everywhere else it ends the row.
         if (row.matches('.wizard-option-main')) continue;
         if (!row.lastElementChild.matches(row.getAttribute('role') === 'switch' ? '.family-switch' : '.family-row-next')) found.push(`"${label}" does not end with a chevron or its switch`);
+      }
+      // A choice out of a list is a tile with its disc: two to a row, the chosen one lit.
+      const policies = [...body.querySelectorAll('.modal-option')];
+      for (const option of policies) {
+        const label = option.textContent.trim();
+        const disc = option.querySelector('.family-device-disc');
+        if (box(disc).right > box(option.querySelector('.family-device-name')).left || !disc.querySelector('ha-icon')) found.push(`"${label}" has no disc on its left`);
+        if (disc.classList.contains('on') !== (option.getAttribute('aria-pressed') === 'true')) found.push(`the disc of "${label}" does not follow the choice`);
+        if (Math.abs(box(option).width - (box(content).width - 8) / 2) > 1 || Math.abs(box(option).height - box(policies[0]).height) > 1) found.push(`"${label}" is not half of its row`);
       }
       for (const option of body.querySelectorAll('.wizard-option')) {
         const [open, toggle] = option.children;
@@ -744,7 +754,7 @@ for (const width of [320, 374, 500]) {
         if (box(open).right > box(toggle).left + 0.5 || box(toggle.firstElementChild).left - Math.max(...[...open.querySelectorAll('strong, small')].map((node) => box(node).right)) < 11) found.push(`the words of "${label}" run up to its switch`);
       }
       // One right edge: what ends a row of a tile ends 12 px from the end of the tile.
-      for (const end of body.querySelectorAll('.family-switch, .family-row > .family-row-next:last-child, .family-fact-value, .history-table, .field-with-unit, .dialog-content > .family-group > .family-input')) {
+      for (const end of body.querySelectorAll('.family-switch, .family-row > .family-row-next:last-child, .family-fact-value, .history-table, .family-unit-field, .dialog-content > .family-group > .family-input')) {
         const tile = end.closest('.family-surface');
         if (shown(end) && Math.abs(box(tile).right - 12 - box(end).right) > 1) found.push(`${end.className} "${tile.textContent.trim().slice(0, 18)}" ends ${Math.round(box(tile).right - box(end).right)}px from the edge`);
       }

@@ -30,19 +30,6 @@ ha-card {
   color: var(--secondary-text-color);
 }
 
-/* glowStyles positions .family-tile-wrap glows and owns the overlay mask. */
-.family-tile-wrap {
-  width: 100%;
-  display: block;
-  border-radius: var(--tile-border-radius);
-  overflow: visible;
-}
-
-/* Glows stay hidden until the WLED visual or an enabled plan activates them. */
-.family-tile-wrap .glow-under {
-  opacity: 0;
-}
-
 button:focus-visible,
 input:focus-visible {
   outline: 3px solid var(--primary-color);
@@ -61,7 +48,6 @@ input:focus-visible {
 }
 
 .dialog-content,
-.modal-options,
 .intelligent-plan,
 .intelligent-settings {
   display: grid;
@@ -74,29 +60,10 @@ input:focus-visible {
   gap: 8px;
 }
 
-/* Inside a tile a note starts where the text of the tile does, as in a group. */
-.wizard-expandable > .family-disclosure-content > .family-hint {
-  padding-inline: 0;
-}
-
 /* The facts are definition lists here: the browser's margins go. */
 .family-facts,
 .family-facts dd {
   margin: 0;
-}
-
-/* One choice out of a list: a row in the tint and outline of a pressed pill. */
-.modal-options .modal-option {
-  min-height: 56px;
-}
-
-.modal-options .modal-option[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--primary-color) 16%, var(--family-tile));
-}
-
-.modal-options .modal-option[aria-busy="true"]:disabled > *,
-.modal-options .modal-option[aria-busy="true"]:disabled strong {
-  opacity: 1;
 }
 
 /* The charging plan page: a plan's words open its page, and the switch beside them turns it on.
@@ -148,11 +115,6 @@ input:focus-visible {
   opacity: 1;
 }
 
-/* Color belongs to the sibling under-layer, never to the foreground face. */
-.wizard-option-wrap.selected .glow-under {
-  opacity: 1;
-}
-
 /* The chevron right after the name says that the words open a page. */
 .wizard-option-open {
   white-space: nowrap;
@@ -177,27 +139,6 @@ input:focus-visible {
 .wizard-option .wizard-option-detail {
   color: var(--primary-text-color);
   font-variant-numeric: tabular-nums;
-}
-
-/* A field with its unit inside the end of the box. A number's own arrows keep their place before it. */
-.field-with-unit {
-  position: relative;
-  display: block;
-}
-
-.field-with-unit > .family-input {
-  padding-inline-end: calc(18px + var(--unit-length, 1) * 7px);
-}
-
-.field-unit {
-  position: absolute;
-  top: 50%;
-  inset-inline-end: 12px;
-  color: var(--secondary-text-color);
-  font-size: 13px;
-  font-weight: 400;
-  translate: 0 -50%;
-  pointer-events: none;
 }
 
 .field-pair {
@@ -282,7 +223,6 @@ input:focus-visible {
 .ev-node-wrap:is(.visual-idle, .visual-charging, .visual-error) .glow-under {
   --pulse-weak: rgba(var(--node-rgb), var(--node-weak-alpha));
   --pulse-strong: rgba(var(--node-rgb), var(--node-strong-alpha));
-  opacity: 1;
   box-shadow: 0 18px 40px var(--pulse-strong), 0 6px 18px var(--pulse-weak);
   animation: var(--node-glow-animation) var(--node-glow-duration) ease-in-out infinite;
 }

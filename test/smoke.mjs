@@ -427,12 +427,12 @@ if (!savedSchedulePrice || !submenuDoesNotActivateSchedule || !enabledSchedule |
 const scheduleHeroGroup = root.querySelector('[data-plan-group="use-schedule"]');
 const heroPlanDetails = [...(scheduleHeroGroup?.querySelectorAll('.status-pill') || [])].map((node) => node.textContent.trim());
 const schedulePriceIsUnmet = [...(scheduleHeroGroup?.querySelectorAll('.status-pill[data-tone="neutral"]') || [])]
-  .some((node) => node.textContent.trim() === '≤ 0.150\u202fEUR/kWh');
+  .some((node) => node.textContent.trim() === '≤ 0.150\u202f€/kWh');
 const heroShowsCombinedPlan =
   !root.querySelector('[data-plan-group="force-charge"]') &&
   !!scheduleHeroGroup?.querySelector('.status-pill ha-icon[icon="mdi:clock-start"]') &&
   scheduleHeroGroup?.querySelector('.status-pill-group-label')?.textContent.trim() === 'Schedule' &&
-  heroPlanDetails.includes('≤ 0.150\u202fEUR/kWh') &&
+  heroPlanDetails.includes('≤ 0.150\u202f€/kWh') &&
   schedulePriceIsUnmet &&
   heroPlanDetails.some((detail) => detail === el._formatDateTime(states['schedule.charging'].attributes.next_event)) &&
   !heroPlanDetails.some((detail) => detail.startsWith('Waiting for'));
@@ -535,11 +535,11 @@ const standingScheduleGroup = root.querySelector('[data-plan-group="use-schedule
 const forcePriceHeroDetails = [...(forcePriceGroup?.querySelectorAll('.status-pill') || [])].map((node) => node.textContent.trim());
 const standingScheduleDetails = [...(standingScheduleGroup?.querySelectorAll('.status-pill') || [])].map((node) => node.textContent.trim());
 const forcePriceIsUnmet = [...(forcePriceGroup?.querySelectorAll('.status-pill[data-tone="neutral"]') || [])]
-  .some((node) => node.textContent.trim() === '≤ 0.150\u202fEUR/kWh');
+  .some((node) => node.textContent.trim() === '≤ 0.150\u202f€/kWh');
 const forcePriceHeroIsUnambiguous =
   /Force.*(waiting|price)/i.test(root.querySelector('.status-title')?.textContent || '') &&
   forcePriceGroup?.querySelector('.status-pill-group-label')?.textContent.trim() === 'Force charge' &&
-  forcePriceHeroDetails.includes('≤ 0.150\u202fEUR/kWh') &&
+  forcePriceHeroDetails.includes('≤ 0.150\u202f€/kWh') &&
   forcePriceIsUnmet &&
   standingScheduleGroup?.querySelector('.status-pill-group-label')?.textContent.trim() === 'Schedule' &&
   standingScheduleDetails.some((detail) => detail === el._formatDateTime(states['schedule.charging'].attributes.next_event)) &&
@@ -620,11 +620,11 @@ const forceHeroDetails = [...(orderedHeroGroups[0]?.querySelectorAll('.status-pi
 const forceTimerStaysInHero =
   orderedHeroGroups[1]?.querySelector('.status-pill-group-label')?.textContent.trim() === 'Schedule' &&
   scheduleHeroDetails.some((detail) => detail === el._formatDateTime(states['schedule.charging'].attributes.next_event)) &&
-  scheduleHeroDetails.includes('≤ 0.150\u202fEUR/kWh') &&
+  scheduleHeroDetails.includes('≤ 0.150\u202f€/kWh') &&
   orderedHeroGroups[0]?.querySelector('.status-pill-group-label')?.textContent.trim() === 'Force charge' &&
   forceHeroDetails.includes('5\u202fmin left') &&
   orderedHeroGroups[0]?.querySelector('.status-pill[data-tone="neutral"]')?.textContent.trim() === '5\u202fmin left' &&
-  forceHeroDetails.includes('≤ 0.150\u202fEUR/kWh') &&
+  forceHeroDetails.includes('≤ 0.150\u202f€/kWh') &&
   ![...scheduleHeroDetails, ...forceHeroDetails].some((detail) => detail.startsWith('Waiting for')) &&
   orderedHeroGroups.length === 2 &&
   !root.querySelector('.flow-line-badge');
@@ -638,10 +638,10 @@ el.hass = hass;
 await new Promise((r) => setTimeout(r, 30));
 const acceptedSchedulePrice = root.querySelector(
   '[data-plan-group="use-schedule"] .status-pill[data-tone="success"]',
-)?.textContent.trim() === '≤ 0.150\u202fEUR/kWh';
+)?.textContent.trim() === '≤ 0.150\u202f€/kWh';
 const acceptedForcePrice = root.querySelector(
   '[data-plan-group="force-charge"] .status-pill[data-tone="success"]',
-)?.textContent.trim() === '≤ 0.150\u202fEUR/kWh';
+)?.textContent.trim() === '≤ 0.150\u202f€/kWh';
 const activeForceTimer = root.querySelector(
   '[data-plan-group="force-charge"] .status-pill[data-tone="accent"]',
 )?.textContent.trim() === '5\u202fmin left';
@@ -855,6 +855,16 @@ check('priority choices preserve reordered raw values and unknown option labels'
   JSON.stringify(policyOptions.map((option) => option.dataset.value)) === JSON.stringify(reorderedPolicyOptions) &&
   policyOptions[0]?.textContent.trim() === 'Custom solar priority' &&
   policyOptions[1]?.textContent.trim() === 'SmartEVSE 2 only');
+const unitShown = (unit) => {
+  const attributes = states['number.price'].attributes;
+  states['number.price'].attributes = { ...attributes, unit_of_measurement: unit };
+  const shown = el._editorMeta('number.price').unit;
+  states['number.price'].attributes = attributes;
+  return shown;
+};
+check('a currency code in a unit is shown as its sign, and every other unit stays as it is configured',
+  JSON.stringify(['EUR/kWh', 'USD/kWh', 'EUR', '€/kWh', 'ct/kWh', 'snt/kWh', 'EURO/kWh', 'XYZ/kWh', 'min', undefined].map(unitShown)) ===
+  JSON.stringify(['€/kWh', '$/kWh', '€', '€/kWh', 'ct/kWh', 'snt/kWh', 'EURO/kWh', 'XYZ/kWh', 'min', '']));
 const policyCallStart = calls.length;
 const policyCallService = hass.callService;
 let releasePolicy;
@@ -865,6 +875,14 @@ const pendingPolicy = root.querySelector('[data-action="choose-option"][data-val
 check('a pending policy choice shows progress on the chosen option only',
   pendingPolicy?.getAttribute('aria-busy') === 'true' && !!pendingPolicy?.querySelector('.family-pending-indicator') &&
   root.querySelectorAll('.modal-option .family-pending-indicator').length === 1);
+const policyCallsBefore = calls.length;
+pendingPolicy.focus();
+pendingPolicy.click();
+await new Promise((r) => setTimeout(r, 30));
+check('while a policy is saved its tile keeps the focus and ignores a press, and the others are disabled',
+  pendingPolicy.getAttribute('aria-disabled') === 'true' && !pendingPolicy.disabled && calls.length === policyCallsBefore &&
+  root.activeElement?.dataset.value === 'smartevse_2_only' &&
+  [...root.querySelectorAll('.modal-option')].filter((option) => option.disabled).length === reorderedPolicyOptions.length - 1);
 releasePolicy();
 hass.callService = policyCallService;
 await new Promise((r) => setTimeout(r, 30));
@@ -889,9 +907,13 @@ check('priority service failure is visible and restores the previous choice',
 check('setting errors use the shared error notice with its severity icon',
   !!root.querySelector('.settings-panel .family-notice[data-tone="error"][role="alert"] ha-icon.family-notice-icon') &&
   !root.querySelector('.wizard-error'));
-check('policy choices are shared toggle pills exposing their pressed state',
-  [...root.querySelectorAll('[data-action="choose-option"]')].every((option) => option.classList.contains('family-toggle') &&
-    option.getAttribute('aria-pressed') === String(option.classList.contains('selected'))) &&
+check('policy choices are tiles with a disc and an icon each, and the chosen one is lit with its glow',
+  [...root.querySelectorAll('[data-action="choose-option"]')].every((option) => option.matches('.family-tile-grid[role="group"] > .family-tile-wrap > .family-device-face') &&
+    option.getAttribute('aria-pressed') === String(option.classList.contains('selected')) && option.classList.contains('on') === option.classList.contains('selected') &&
+    option.querySelector('.family-device-disc').classList.contains('on') === option.classList.contains('selected') &&
+    /box-shadow/.test(option.previousElementSibling.getAttribute('style') || '') === option.classList.contains('selected')) &&
+  [...root.querySelectorAll('[data-action="choose-option"] ha-icon')].map((icon) => icon.getAttribute('icon')).join('|') ===
+    'mdi:source-fork|mdi:numeric-2-box-outline|mdi:numeric-1-box-multiple-outline' &&
   root.querySelector('[data-action="choose-option"][aria-pressed="true"]')?.dataset.value === 'Custom solar priority');
 hass.callService = workingCallService;
 click('dialog [aria-label="Back"]');
@@ -2153,7 +2175,7 @@ check('vehicle settings use a native time input and a % field with vehicle-named
   v1Time?.type === 'time' && v1Time.value === '07:00' && v1Time.getAttribute('aria-label') === 'Volvo XC40 ready by' &&
   v1Minimum?.getAttribute('aria-label') === 'Volvo XC40 at least (minimum charge)' && v1Minimum.value === '80' &&
   v1Minimum.closest('.wizard-field')?.querySelector('.wizard-field-label')?.textContent.trim() === 'At least' &&
-  v1Minimum.closest('.wizard-field')?.querySelector('.field-with-unit > .field-unit')?.textContent.trim() === '%' &&
+  v1Minimum.closest('.wizard-field')?.querySelector('.family-unit-field > .family-input + small')?.textContent.trim() === '%' &&
   root2.querySelector('.intelligent-minimum-help')?.textContent.trim() === 'Charges to at least this level by the ready-by time.' &&
   [...root2.querySelectorAll('.intelligent-vehicle.family-group > .family-control-row strong')].map((node) => node.textContent.trim()).join('|') === 'Volvo XC40|Volvo EX30|Unidentified vehicle');
 const pageCss = [...root2.querySelectorAll('style')].map((node) => node.textContent).join('\n');
@@ -2386,12 +2408,13 @@ check('the top-up switch saves its entity and reveals the dedicated "Top up belo
   !root2.querySelector('.intelligent-top-up .force-input[data-entity="number.price"]'));
 // Prices are known only until 01:00 while the deadline is 07:00: the cheap night hours may still qualify.
 check('while hours before the deadline are unpriced, the top-up fact speaks only for the known hours',
-  root2.querySelector('.intelligent-top-up-fact')?.textContent.trim() === 'No known hours below 0.160\u202fEUR/kWh yet');
+  root2.querySelector('.intelligent-top-up-fact')?.textContent.trim() === 'No known hours below 0.160\u202f€/kWh yet' &&
+  root2.querySelector('.family-unit-field > [data-entity="number.ic_top_up_price"] + small')?.textContent === '€/kWh');
 iAttrs.intelligent.known_until = '2026-11-10T07:00:00+00:00';
 iAttrs.intelligent.slots = iAttrs.intelligent.slots.map((slot) => ({ ...slot, price: Math.max(slot.price, 0.19), kind: 'known' }));
 await push();
 check('once every hour before the deadline is priced, the page states that none is below the top-up price',
-  root2.querySelector('.intelligent-top-up-fact')?.textContent.trim() === `No hours below 0.160\u202fEUR/kWh before ${t7}`);
+  root2.querySelector('.intelligent-top-up-fact')?.textContent.trim() === `No hours below 0.160\u202f€/kWh before ${t7}`);
 iAttrs.intelligent = basePayload();
 iAttrs.intelligent.prices_expected_at = '2026-11-09T13:00:00+00:00';
 await push();
@@ -2632,7 +2655,7 @@ check('each card instance has its own chart selection group', selectionGroups[0]
 // the shared horizontal meter with the minimum marked), then short labelled facts.
 const meters3 = () => all3('.ev-node .battery-meter');
 const gauges = meters3();
-const heading3 = (key) => ['.charger-icon.family-device-disc', '.charger-name', '.vehicle-name', '.charger-status', '.battery-value']
+const heading3 = (key) => ['.charger-icon.family-device-disc', '.charger-name', '.vehicle-name', '.charger-status', '.family-main-value']
   .map((selector) => norm(root3.querySelector(`.ev-node.${key} .charger-heading ${selector}`)?.textContent));
 check('each connected car is the classic tile: icon, charger, vehicle, state and level, with the shared meter marking the minimum',
   gauges.length === 2 && gauges[0].classList.contains('family-level-meter') && gauges[0].getAttribute('aria-label') === 'Volvo XC40 battery' &&
@@ -2766,7 +2789,7 @@ iAttrs.smartevse_1_battery = '54';
 await push3();
 check('a state change replaces the tiles but keeps the chart and the stage in place',
   root3.querySelector('.flow-stage') === stage3 && svg3() === chartNode && gauges[0] !== root3.querySelector('.ev-node .battery-meter') &&
-  norm(root3.querySelector('.ev-node .battery-value')?.textContent) === '54%' && !el3._flow.current &&
+  norm(root3.querySelector('.ev-node .family-main-value')?.textContent) === '54%' && !el3._flow.current &&
   same([...stage3.children].map((node) => node.className.split(' ')[0]), ['house-node', 'family-chart-frame', 'ev-row', 'family-tile-grid']));
 iAttrs.smartevse_1_battery = '53';
 // Different ready-by times are named per car; a deadline outside the window has no marker.
@@ -3619,7 +3642,7 @@ iAttrs.smartevse_2_plug_state = 'Disconnected';
 await push3();
 check('with one car the charger without a car is the compact tile and the chart has one lane',
   !!root3.querySelector('.ev-node.smartevse_2.compact') && !root3.querySelector('.ev-node.smartevse_1.compact') &&
-  !root3.querySelector('.ev-node.smartevse_2 .battery-meter, .ev-node.smartevse_2 .battery-value') && !!root3.querySelector('.ev-node.smartevse_2 button.charger-details') &&
+  !root3.querySelector('.ev-node.smartevse_2 .battery-meter, .ev-node.smartevse_2 .family-main-value') && !!root3.querySelector('.ev-node.smartevse_2 button.charger-details') &&
   rows3('smartevse_2').length === 0 && !root3.querySelector('.ev-node.smartevse_2 .charger-plan') &&
   lanes3().length === 1 && svg3().getAttribute('viewBox') === '0 0 360 178' && el3.getCardSize() === 16);
 // No car connected: the chart shows prices only; each charger is a short one-line tile.

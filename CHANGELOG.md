@@ -21,10 +21,10 @@ The owner asked for one look in every card: the icon in a round disc on the left
 
 - All pages use the shared rows, groups, fields and notes: disc on the left, one right edge, 8 px between tiles.
 - Charging plan: the switch is at the end of each row. The chevron follows the name of the plan, so the words open its page and the switch turns it on.
-- Charge policy: the chosen line is tinted and outlined. The check at its right is gone.
-- Schedule and Force charge: what a switch reveals is inside its own tile, and the unit is inside its field.
+- Charge policy: the policies are tiles with an icon each, two to a row. The chosen one is lit and glows. While a choice is saved it keeps the keyboard focus.
+- Schedule and Force charge: what a switch reveals is inside its own tile, and the unit is inside its field. A price reads "€/kWh" there and in its limit ("≤ 0.150 €/kWh"), as in the chart. It said "EUR/kWh". Units that are not a currency code stay as they are configured.
 - Intelligent charging: the planned hours, the cars with their totals, and each car's settings are groups.
-- Charging history: the 30-day totals are three tiles, the choice of car is the shared control with arrow keys, and each charge is a group. Units read "kWh" and "€/kWh", not in capitals. At 320 px the hours of a period no longer run into its kWh.
+- Charging history: the 30-day totals are three tiles with numbers in the size of every other tile; on a phone the energy and its cost share a row and the number of charges stands under them. The choice of car is the shared control with arrow keys, and each charge is a group. Units read "kWh" and "€/kWh", not in capitals. At 320 px the hours of a period no longer run into its kWh.
 - Charger details: each section is a group of facts.
 
 **Tests**

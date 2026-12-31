@@ -4,7 +4,7 @@
  * (`componentStyles`, `controlStyles`, `tileStyles`, `telemetryStyles`) draw them: no look is
  * defined here. Text arguments are escaped; `secondary` and `value` are finished markup.
  */
-import { UI_ICONS, type DeviceTileTone, type Tone } from "@bitosome/ha-card-ui";
+import { GLOW_COLORS, UI_ICONS, buildGlow, type DeviceTileTone, type Tone } from "@bitosome/ha-card-ui";
 
 export const escapeHtml = (value: unknown): string => String(value ?? "")
   .replace(/&/g, "&amp;")
@@ -27,12 +27,22 @@ export const iconMarkup = (name: string, className = ""): string =>
 
 export const PENDING_INDICATOR = `<span class="family-pending-indicator" aria-hidden="true"></span>`;
 
-/** The disc of a tile (`deviceTile`): round, on the left, tinted by `tone` or lit while `on`. */
-export function tileDisc(options: { icon: string; on?: boolean; tone?: Tone; unavailable?: boolean; className?: string }): string {
+/** The disc of a tile (`deviceTile`): round, on the left, tinted by `tone` or lit in `activeTone` while `on`. */
+export function tileDisc(options: { icon: string; on?: boolean; activeTone?: DeviceTileTone; tone?: Tone; pending?: boolean; unavailable?: boolean; className?: string }): string {
   const tone = options.tone && options.tone !== "neutral" && !options.on && !options.unavailable ? options.tone : undefined;
   return `<span class="${classText("family-device-disc", options.on && !options.unavailable && "on", options.unavailable && "unavailable", options.className)}"${
-    attributeText({ "data-tone": tone })}>${iconMarkup(options.unavailable ? "mdi:alert-circle-outline" : options.icon)}</span>`;
+    attributeText({ "data-tone": tone, "data-device-tone": options.activeTone })}>${
+    options.pending ? PENDING_INDICATOR : iconMarkup(options.unavailable ? "mdi:alert-circle-outline" : options.icon)}</span>`;
 }
+
+/** `mainReading`: what the card is about, in the text colour. The disc, the bar and the glow carry the state. */
+export const mainReading = (options: { label?: string; value: string; unit?: string }): string =>
+  `<span class="family-main-reading">${options.label ? `<span class="family-main-label">${escapeHtml(options.label)}</span>` : ""}<strong class="family-main-value">${
+    escapeHtml(options.value)}${options.unit ? `<small>${escapeHtml(options.unit)}</small>` : ""}</strong></span>`;
+
+/** `.family-unit-field`: a field with its unit inside the end of the box. `field` is finished markup. */
+export const unitField = (field: string, unit: string): string => unit
+  ? `<span class="family-unit-field"${unit.length > 4 ? ` style="--unit-length:${unit.length}"` : ""}>${field}<small>${escapeHtml(unit)}</small></span>` : field;
 
 interface RowDiscOptions {
   icon: string;
@@ -102,6 +112,8 @@ export interface Fact {
   label: string;
   /** Finished markup. */
   value: string;
+  /** Its unit or a word about it: smaller, and never at the start of a line. */
+  unit?: string;
   /** Not available: said quietly. */
   missing?: boolean;
   attributes?: Attributes;
@@ -110,7 +122,8 @@ export interface Fact {
 /** `factRow`s in `.family-facts`, as a definition list. */
 export const factList = (facts: Fact[]): string => facts.length
   ? `<dl class="family-facts">${facts.map((fact) => `<div class="family-fact"${attributeText(fact.attributes)}><dt class="family-fact-label">${
-    escapeHtml(fact.label)}</dt><dd class="${classText("family-fact-value", fact.missing && "family-unavailable")}">${fact.value}</dd></div>`).join("")}</dl>` : "";
+    escapeHtml(fact.label)}</dt><dd class="${classText("family-fact-value", fact.missing && "family-unavailable")}">${fact.value}${
+    fact.unit && !fact.missing ? `<small>&nbsp;${escapeHtml(fact.unit)}</small>` : ""}</dd></div>`).join("")}</dl>` : "";
 
 /** `.family-hint`: an explanation in or under a group. */
 export const hint = (text: string, className = ""): string => `<p class="${classText("family-hint", className)}">${escapeHtml(text)}</p>`;
@@ -167,9 +180,9 @@ export function telemetryList(options: { cells: TelemetryCell[]; columns: number
 }
 
 /** The contents of a tile (`deviceTile`): the disc, then the name with a value and a line under it. */
-const tileContents = (options: { label: string; shortLabel?: string; icon: string; tone?: Tone; value?: string; note?: string }): string =>
+const tileContents = (options: { label: string; shortLabel?: string; icon: string; tone?: Tone; on?: boolean; activeTone?: DeviceTileTone; pending?: boolean; value?: string; note?: string }): string =>
   `<div class="${classText("family-device-tile", options.value !== undefined && "reading")}"><div class="family-device-layout">${
-    tileDisc({ icon: options.icon, tone: options.tone })} <span class="family-device-text">${options.shortLabel
+    tileDisc({ icon: options.icon, tone: options.tone, on: options.on, activeTone: options.activeTone, pending: options.pending })} <span class="family-device-text">${options.shortLabel
       ? `<span class="family-device-name full">${escapeHtml(options.label)}</span><span class="family-device-name short" aria-hidden="true">${escapeHtml(options.shortLabel)}</span>`
       : `<span class="family-device-name">${escapeHtml(options.label)}</span>`}${
     options.value ? ` <span class="family-device-value">${options.value}</span>` : ""}${
@@ -186,3 +199,16 @@ export const metricTile = (options: { label: string; shortLabel?: string; icon: 
 export const navigationTile = (options: { label: string; icon: string; className?: string; attributes?: Attributes }): string =>
   `<button type="button" class="${classText("family-device-face", options.className)}"${
     attributeText({ "aria-haspopup": "dialog", ...options.attributes })}>${tileContents(options)}</button>`;
+
+/**
+ * `actionTile` for one of a few choices: the chosen one is lit and glows. A choice on its way keeps
+ * its button enabled, so the keyboard focus stays; the card ignores presses while it writes.
+ */
+export function actionTile(options: { label: string; icon: string; pressed: boolean; tone?: DeviceTileTone; pending?: boolean; disabled?: boolean; className?: string; attributes?: Attributes }): string {
+  const tone = options.tone || "on";
+  const glow = buildGlow(GLOW_COLORS[tone], "static", options.pressed).style;
+  return `<div class="family-tile-wrap"><div class="glow-under"${glow ? ` style="${glow}"` : ""} aria-hidden="true">${glow ? `<div class="glow-overlay"></div>` : ""}</div><button type="button" class="${
+    classText("family-device-face", options.pressed && "on", options.className)}"${attributeText({ "aria-pressed": options.pressed ? "true" : "false",
+    "aria-busy": options.pending ? "true" : undefined, "aria-disabled": options.pending ? "true" : undefined, ...options.attributes, disabled: options.disabled && !options.pending })}>${
+    tileContents({ label: options.label, icon: options.icon, on: options.pressed, activeTone: tone, pending: options.pending })}</button></div>`;
+}

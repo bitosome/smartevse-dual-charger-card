@@ -14,8 +14,8 @@ import {
 import { buildGlow, type PulseColors } from "./shared/glow";
 import { ChargeHistory, chargedIntervals, joinIntervals, withLiveState } from "./charge-history";
 import {
-  PENDING_INDICATOR, SWITCH, actionPill, escapeHtml, factList, group, hint, iconMarkup, identityRow, metricTile, navigationRow, navigationTile, rowDisc,
-  segmentedControl, segmentedKeydown, stateChip, switchSection, telemetryList, tileDisc, type Fact,
+  PENDING_INDICATOR, SWITCH, actionPill, actionTile, escapeHtml, factList, group, hint, iconMarkup, identityRow, mainReading, metricTile, navigationRow, navigationTile, rowDisc,
+  segmentedControl, segmentedKeydown, stateChip, switchSection, telemetryList, tileDisc, unitField, type Fact,
 } from "./markup";
 
 const CARD_VERSION = "0.15.0";
@@ -74,6 +74,9 @@ const CHARGER_ICON = "mdi:ev-station";
 const CAR_ICON = "mdi:car-electric";
 const PRICE_ICON = "mdi:currency-eur";
 const SAVING_ICON = "mdi:piggy-bank-outline";
+const POLICY_ICON = "mdi:source-fork";
+// The charge policies in the order of their labels: this charger before the other, or this one alone.
+const POLICY_ICONS = ["mdi:numeric-1-box-multiple-outline", "mdi:numeric-2-box-multiple-outline", "mdi:numeric-1-box-outline", "mdi:numeric-2-box-outline"];
 // The figures and facts of a charger tile: each with its icon on the left, by row id.
 const FACT_ICONS: Record<string, string> = {
   charged: "mdi:battery-charging", planned: "mdi:calendar-clock", cost: "mdi:cash", saving: SAVING_ICON,
@@ -154,6 +157,19 @@ const ACTIVE_GLOW: PulseColors = {
   weak: "rgba(var(--sdc-led-idle-rgb), var(--sdc-led-idle-weak-alpha))",
   strong: "rgba(var(--sdc-led-idle-rgb), var(--sdc-led-idle-strong-alpha))",
 };
+
+// "€" for "EUR", or "" for what is no currency code.
+const currencySign = (code: unknown): string => {
+  try {
+    return new Intl.NumberFormat("en", { style: "currency", currency: String(code), currencyDisplay: "narrowSymbol" })
+      .formatToParts(0).find((part) => part.type === "currency")?.value ?? "";
+  } catch {
+    return "";
+  }
+};
+// A unit as the card writes it: "EUR/kWh" becomes "€/kWh", every other unit stays as it is configured.
+const displayUnit = (unit: unknown): string =>
+  String(unit ?? "").trim().replace(/^[A-Z]{3}(?=\/|$)/, (code) => currencySign(code) || code);
 
 interface UiFocusSnapshot {
   key: string;
@@ -994,15 +1010,10 @@ class SmartEVSEFlowCard extends LitElement {
 
   // "€/kWh" for the chart: the unit of the price sensor, else the symbol of the payload currency.
   _chartPriceUnit(currency) {
-    const unit = String(this._attr(this._config?.price_entity, "unit_of_measurement") ?? "").trim();
+    const unit = displayUnit(this._attr(this._config?.price_entity, "unit_of_measurement"));
     if (unit) return unit;
-    try {
-      const symbol = new Intl.NumberFormat("en", { style: "currency", currency: String(currency), currencyDisplay: "narrowSymbol" })
-        .formatToParts(0).find((part) => part.type === "currency")?.value;
-      return symbol ? `${symbol}/kWh` : "";
-    } catch {
-      return "";
-    }
+    const sign = currencySign(currency);
+    return sign ? `${sign}/kWh` : "";
   }
 
   // Everything the chart shows while Intelligent charging is enabled, or null when there is
@@ -1686,7 +1697,7 @@ class SmartEVSEFlowCard extends LitElement {
         min: Number.isFinite(Number(attrs.min)) ? Number(attrs.min) : null,
         max: Number.isFinite(Number(attrs.max)) ? Number(attrs.max) : null,
         step: Number.isFinite(Number(attrs.step)) ? Number(attrs.step) : "any",
-        unit: attrs.unit_of_measurement ?? "",
+        unit: displayUnit(attrs.unit_of_measurement),
       };
     }
     if (domain === "text") {
@@ -2441,7 +2452,7 @@ class SmartEVSEFlowCard extends LitElement {
   }
 
   _settingsControls({ policy, dutyCycleMinutes }) {
-    return `${this._settingTile({ entityId: this._config.charge_policy_entity, icon: "mdi:source-fork", label: "Charge policy", value: policy, presentation: "submenu" })}
+    return `${this._settingTile({ entityId: this._config.charge_policy_entity, icon: POLICY_ICON, label: "Charge policy", value: policy, presentation: "submenu" })}
       ${this._settingTile({ entityId: this._config.duty_cycle_entity, icon: "mdi:swap-horizontal-bold", label: "Duty cycle", value: this._formatMinutes(dutyCycleMinutes) })}`;
   }
 
@@ -2460,11 +2471,6 @@ class SmartEVSEFlowCard extends LitElement {
           ${this._settingsError ? this._notice("error", this._settingsError) : ""}</div>
         </div>
     `;
-  }
-
-  // A field with its unit inside the end of the box, so every field of a page has the same edges.
-  _fieldWithUnit(input: string, unit: string) {
-    return unit ? `<span class="field-with-unit" style="--unit-length:${unit.length}">${input}<span class="field-unit">${this._safe(unit)}</span></span>` : input;
   }
 
   _fieldLabel(label: string, note = "") {
@@ -2487,7 +2493,7 @@ class SmartEVSEFlowCard extends LitElement {
     return `
       <label class="family-field wizard-field" ${pending ? `aria-busy="true"` : ""}>
         ${this._fieldLabel(label, this._savingNote(pending))}
-        ${this._fieldWithUnit(`<input
+        ${unitField(`<input
             class="family-input setting-input force-input"
             data-entity="${this._safe(entityId)}"
             type="number"
@@ -2833,7 +2839,7 @@ class SmartEVSEFlowCard extends LitElement {
     return `
       <label class="family-field wizard-field ${this._safe(options.className ?? "")}" ${pending ? `aria-busy="true"` : ""}>
         ${this._fieldLabel(label, this._fieldNote(pending, available))}
-        ${this._fieldWithUnit(`<input
+        ${unitField(`<input
             class="family-input setting-input force-input intelligent-number-input"
             data-entity="${this._safe(entityId)}"
             type="number"
@@ -2917,7 +2923,7 @@ class SmartEVSEFlowCard extends LitElement {
     const qualifies = slots.some((slot) => slot?.kind === "known" && this._num(slot.price) !== null &&
       Number(slot.price) <= price && Date.parse(slot.end) > now && Date.parse(slot.start) < deadline);
     if (qualifies) return "";
-    const unit = this._attr(ids.topUpPrice, "unit_of_measurement");
+    const unit = displayUnit(this._attr(ids.topUpPrice, "unit_of_measurement"));
     const limit = formatHassNumber(this._hass, price, { digits: 3, unit: unit || undefined });
     const knownUntil = Date.parse(payload?.known_until);
     const allKnown = Number.isFinite(knownUntil) && knownUntil >= deadline;
@@ -2985,7 +2991,7 @@ class SmartEVSEFlowCard extends LitElement {
       const blockFacts = blocks.map((block): Fact => {
         const start = this._localDayKey(Math.max(block.start, now)) === firstDay ? formatHassTime(this._hass, block.start) : this._formatDateTime(block.start);
         return { label: `${start}–${formatHassTime(this._hass, block.end)}`, attributes: { "data-block": block.topUp ? "extra" : "guaranteed" },
-          value: `${this._safe(this._intelligentVehicleName(chargers[block.key], block.key))}${block.topUp ? ` <small>· ${extraTag}</small>` : ""}` };
+          value: this._safe(this._intelligentVehicleName(chargers[block.key], block.key)), unit: block.topUp ? `· ${extraTag}` : undefined };
       });
       const carRows = (noPrices ? [] : keys).map((key) => {
         const charger = chargers[key];
@@ -3017,7 +3023,7 @@ class SmartEVSEFlowCard extends LitElement {
       // The charge policy is always reachable from the plan (0.11.0: it was there only while
       // two cars were planned). With an order it names the charger that goes first.
       const chargesFirst = policyMeta
-        ? navigationRow({ label: firstLabel ? "Charges first" : "Charge policy", icon: "mdi:source-fork", className: "intelligent-order",
+        ? navigationRow({ label: firstLabel ? "Charges first" : "Charge policy", icon: POLICY_ICON, className: "intelligent-order",
             secondary: this._safe(firstLabel || this._chargePolicyDisplay(this._state(policyEntity))),
             attributes: { "data-action": "open-submenu", "data-entity": policyEntity, "aria-haspopup": "dialog" }, disabled: !policyMeta.supported || this._writePending })
         : firstLabel ? group({ content: factList([{ label: "Charges first", value: this._safe(firstLabel) }]) }) : "";
@@ -3073,7 +3079,7 @@ class SmartEVSEFlowCard extends LitElement {
     const content =
       !meta.supported ? this._notice("warning", "This setting is unavailable.") : meta.kind === "select"
         ? `
-          <div class="modal-options" role="group" aria-label="${this._safe(this._dialogTitle())}">
+          <div class="family-tile-grid modal-options" role="group" aria-label="${this._safe(this._dialogTitle())}">
             ${meta.optionItems
               .map((option) => {
                 const selected =
@@ -3081,20 +3087,12 @@ class SmartEVSEFlowCard extends LitElement {
                   (entityId === this._config.charge_policy_entity &&
                     option.label === this._chargePolicyDisplay(draft));
                 const pending = this._isPendingControl(`option:${option.value}`);
-                return `
-                  <button
-                    class="family-row family-surface family-toggle modal-option ${selected ? "selected" : ""}"
-                    data-action="choose-option"
-                    data-entity="${this._safe(entityId)}"
-                    data-value="${this._safe(option.value)}"
-                    aria-pressed="${selected ? "true" : "false"}"
-                    aria-busy="${pending ? "true" : "false"}"
-                    type="button" ${this._writePending ? "disabled" : ""}
-                  >
-                    <span class="family-control-copy"><strong class="modal-option-title">${this._safe(option.label)}</strong></span>
-                    ${pending ? PENDING_INDICATOR : ""}
-                  </button>
-                `;
+                return actionTile({
+                  label: option.label, icon: POLICY_ICONS[this._chargePolicyLabels().indexOf(option.label)] ?? POLICY_ICON,
+                  pressed: selected, tone: "active", pending, disabled: this._writePending,
+                  className: `modal-option${selected ? " selected" : ""}`,
+                  attributes: { "data-action": "choose-option", "data-entity": entityId, "data-value": option.value },
+                });
               })
               .join("")}
           </div>
@@ -3131,7 +3129,7 @@ class SmartEVSEFlowCard extends LitElement {
     const maxAttr = meta.kind === "number" && meta.max !== null ? `max="${this._safe(meta.max)}"` : "";
     const stepAttr = meta.kind === "number" ? `step="${this._safe(meta.step)}"` : "";
     // The title of the page names the setting; a choice out of a list has a page of its own.
-    return group({ className: "setting-editor", content: this._fieldWithUnit(`<input
+    return group({ className: "setting-editor", content: unitField(`<input
           class="family-input setting-input"
           aria-label="${this._safe(accessibleLabel)}"
           data-family-initial-focus
@@ -3785,7 +3783,7 @@ class SmartEVSEFlowCard extends LitElement {
                 ? `<dl class="plan-next"><div class="plan-row" data-row="next"><dt>Next</dt><dd>${this._wrapGlue(next.value)}</dd></div></dl>`
                 : this._safe(status)}</div>
             </div>
-            ${ev.connected && level !== null ? `<div class="charger-totals"><div class="battery-value">${this._safe(Math.round(level))}<span>%</span></div></div>` : ""}
+            ${ev.connected && level !== null ? `<div class="charger-totals">${mainReading({ value: String(Math.round(level)), unit: "%" })}</div>` : ""}
           </div>
           ${meter}${scale}
           ${ev.hasError ? `<p class="charger-message" role="status">${this._safe(ev.error)}</p>` : !ev.available ? `<p class="charger-message">Status cannot be read. Check the charger connection.</p>` : ""}
@@ -3870,7 +3868,7 @@ class SmartEVSEFlowCard extends LitElement {
     const hasControllerError = controllerErrorInfo?.level === "error";
     const controllerWarning = controllerErrorInfo?.level === "warning" ? controllerErrorInfo.message : "";
     const acceptablePriceValue = acceptablePrice !== null
-      ? formatHassNumber(this._hass, acceptablePrice, { digits: 3, unit: this._currency })
+      ? formatHassNumber(this._hass, acceptablePrice, { digits: 3, unit: displayUnit(this._currency) })
       : UNAVAILABLE_TEXT;
     const priceLimitLabel = acceptablePrice === null ? "Price limit unavailable" : price === null
       ? `≤ ${acceptablePriceValue} · price unavailable` : `≤ ${acceptablePriceValue}`;

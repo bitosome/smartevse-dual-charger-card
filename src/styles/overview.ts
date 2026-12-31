@@ -56,10 +56,10 @@ export const OVERVIEW_CSS = `
   /* Charging history (0.10.0): totals, one choice of car, and one group per charge: a timeline and
      a table of its periods with the comparison under the total. */
   .cost-history { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--tile-gap); min-width: 0; container: charger-facts / inline-size; }
-  /* An amount stays on one line: three totals share a row, on a phone in a smaller size. */
-  .history-totals { --family-device-value-size: 16px; }
-  .history-totals.long { --family-device-value-size: 14px; }
+  /* An amount stays on one line: with three digits it takes half of the row at every width. */
   .history-totals .family-device-value { white-space: nowrap; overflow-wrap: normal; }
+  .cost-history .history-totals.long > * { grid-column: span 3; }
+  .cost-history .history-totals.long > :nth-child(3) { grid-column: 1 / -1; }
   .history-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--tile-gap); margin: 0; padding: 0; list-style: none; }
   .history-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
   .history-head > .family-control-row { flex: 1 1 170px; }
@@ -96,8 +96,6 @@ export const OVERVIEW_CSS = `
   .history-result th, .history-result td { padding-top: 2px; font-weight: 600; color: var(--history-tone, var(--primary-text-color)); }
   .history-note { display: flex; gap: 8px; }
   .history-note ha-icon { flex: none; width: 16px; height: 16px; --mdc-icon-size: 16px; margin-top: 1px; }
-  .battery-value { font-size: 38px; font-weight: 600; line-height: 1.1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-  .battery-value span { font-size: 18px; font-weight: 400; color: var(--secondary-text-color); margin-left: 3px; letter-spacing: 0; }
   /* The bar is the shared levelMeter(); the card only places it. */
   .battery-meter { margin-top: 2px; }
   .charger-message { font-size: 12px; line-height: 1.5; margin: 0; color: var(--secondary-text-color); overflow-wrap: anywhere; }
@@ -132,7 +130,7 @@ export const OVERVIEW_CSS = `
     .overview-title { overflow-wrap: break-word; }
     .mode-chip .mode-dot { display: none; }
     .charger-heading { gap: 10px; }
-    .battery-value { font-size: 30px; }
+    .charger-totals .family-main-value { font-size: 30px; }
   }
   /* ---- Plan chart, facts and saving line. Plan periods and the glows under the tiles take the
      WLED state colours (--sdc-led-*, --node-*). */
@@ -178,17 +176,15 @@ export const OVERVIEW_CSS = `
   .single .plan-row dd { width: 100%; text-align: right; }
   .plan-stats.single .fact { display: block; }
   .plan-stats.single .fact-sep { display: inline; font-weight: 400; color: var(--secondary-text-color); }
+  /* On a phone the energy and what it cost take half of the row each, and the number of charges goes under them. */
   @container charger-facts (max-width: 421px) {
-    .history-totals { --family-device-value-size: 14px; }
-    /* A long amount takes half of the row, and the last total goes under the two. */
-    .history-totals.long { --family-device-value-size: 16px; }
-    .cost-history .history-totals.long > * { grid-column: span 3; }
-    .cost-history .history-totals.long > :last-child { grid-column: 1 / -1; }
-  }
-  @container charger-facts (max-width: 325px) {
-    .history-totals { --family-device-value-size: 16px; }
     .cost-history .history-totals > * { grid-column: span 3; }
-    .cost-history .history-totals > :last-child { grid-column: 1 / -1; }
+    .cost-history .history-totals > :nth-child(3) { grid-column: 1 / -1; }
+  }
+  /* A small phone: an amount of three digits has a row of its own under the other two. */
+  @container charger-facts (max-width: 325px) {
+    .cost-history .history-totals.long > :nth-child(2) { order: 1; grid-column: 1 / -1; }
+    .cost-history .history-totals.long > :nth-child(3) { grid-column: span 3; }
   }
   /* Three figures share a phone's width: a little less padding and gap keeps each on one line. */
   @container charger-facts (max-width: 340px) {
