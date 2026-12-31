@@ -3340,7 +3340,7 @@ class SmartEVSEFlowCard extends LitElement {
       { label: "Charges", icon: "mdi:counter", value: String(recent.length) },
     ];
     const totals = recent.length
-      ? `<div class="family-tile-grid history-totals${totalCost.length > 6 ? " long" : ""}" role="group" aria-label="Last 30 days">${totalCells.map(metricTile).join("")}</div>` : "";
+      ? `<div class="family-tile-grid history-totals${totalCost.length > 6 ? " long" : ""}${totalCost.length > 9 ? " longer" : ""}" role="group" aria-label="Last 30 days">${totalCells.map(metricTile).join("")}</div>` : "";
     // One choice: whose charges are shown.
     const filters = cars.length > 1 ? segmentedControl({ label: "Show charges of", className: "history-filter", action: "history-filter", value: filter,
       options: ["all", ...cars].map((car) => ({ value: car, label: car === "all" ? "All" : car })) }) : "";

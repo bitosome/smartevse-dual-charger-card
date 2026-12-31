@@ -180,6 +180,9 @@ export const OVERVIEW_CSS = `
   @container charger-facts (max-width: 421px) {
     .cost-history .history-totals > * { grid-column: span 3; }
     .cost-history .history-totals > :nth-child(3) { grid-column: 1 / -1; }
+    /* An amount with a currency code (SEK 165.40), or of four digits, is wider than half a phone. */
+    .cost-history .history-totals.longer > :nth-child(2) { order: 1; grid-column: 1 / -1; }
+    .cost-history .history-totals.longer > :nth-child(3) { grid-column: span 3; }
   }
   /* A small phone: an amount of three digits has a row of its own under the other two. */
   @container charger-facts (max-width: 325px) {

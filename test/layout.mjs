@@ -606,11 +606,12 @@ for (const theme of THEMES) {
 // phone width, the columns of all charges line up, and no figure is cut or wrapped.
 let historyChecks = 0;
 // Also with a dear month: an amount of three digits must fit its tile and its column.
-for (const [width, dear] of WIDTHS.flatMap((width) => [[width, 0], [width, 200]])) {
+// And in a currency without a sign of its own (SEK 166.54, SEK 1,516.54): there only the totals are checked.
+for (const [width, dear, currency] of [...WIDTHS.flatMap((width) => [[width, 0], [width, 200]]), ...[320, 374, 390, 402, 430, 500].flatMap((width) => [[width, 50, 'SEK'], [width, 500, 'SEK']])]) {
   const historyPage = await browser.newPage({ viewport: { width: width + 40, height: 900 }, deviceScaleFactor: 1 });
   await historyPage.goto(`${origin}/preview/index.html?theme=dark`);
   await historyPage.waitForFunction(() => customElements.get('smartevse-flow-card'));
-  const problems = await historyPage.evaluate(async ({ width, dear }) => {
+  const problems = await historyPage.evaluate(async ({ width, dear, currency }) => {
     const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     document.getElementById('frame').style.width = `${width}px`;
     // eslint-disable-next-line no-undef
@@ -620,7 +621,10 @@ for (const [width, dear] of WIDTHS.flatMap((width) => [[width, 0], [width, 200]]
     if (dear) {
       const hass = card._hass;
       const { chargers } = Object.values(hass.states).find((state) => state?.attributes?.charging_costs).attributes.charging_costs;
-      for (const record of new Set(Object.values(chargers).flatMap((charger) => charger.history))) if (record.cost !== null) record.cost += dear;
+      for (const record of new Set(Object.values(chargers).flatMap((charger) => charger.history))) {
+        if (record.cost !== null) record.cost += dear;
+        if (currency) record.currency = currency;
+      }
       card._lastRenderKey = '';
       card.hass = { ...hass };
       await card.updateComplete;
@@ -656,6 +660,7 @@ for (const [width, dear] of WIDTHS.flatMap((width) => [[width, 0], [width, 200]]
       text.selectNodeContents(value);
       if (text.getBoundingClientRect().right > box(tile).right - 4 || text.getBoundingClientRect().left < box(tile.querySelector('.family-device-disc')).right || box(value).height > 26) found.push(`the total "${value.textContent.trim()}" does not fit its tile`);
     }
+    if (currency) return found.filter((problem) => problem.includes('does not fit its tile') || problem.includes('do not reach the edge'));
     for (const node of body.querySelectorAll('*')) if (getComputedStyle(node).textTransform !== 'none') found.push(`"${node.textContent.trim().slice(0, 20)}" is not written as it is ("kWh")`);
     const lefts = new Set();
     for (const session of sessions) {
@@ -675,10 +680,10 @@ for (const [width, dear] of WIDTHS.flatMap((width) => [[width, 0], [width, 200]]
     if (dialog.querySelector('.family-dialog-body')?.scrollWidth > dialog.querySelector('.family-dialog-body')?.clientWidth + 1) found.push('the history scrolls sideways');
     if (dear && !/\d{3}[.,]\d\d/.test(totals[1]?.textContent)) found.push('the dear month was not set');
     return [...new Set(found)];
-  }, { width, dear });
+  }, { width, dear, currency });
   checks++;
   historyChecks++;
-  console.log(`${problems.length ? 'FAIL' : 'PASS'}: charging history${dear ? ' of a dear month' : ''} @ ${width}px${problems.length ? `: ${problems.join('; ')}` : ''}`);
+  console.log(`${problems.length ? 'FAIL' : 'PASS'}: charging history${dear ? ' of a dear month' : ''}${currency ? ` in ${currency}` : ''} @ ${width}px${problems.length ? `: ${problems.join('; ')}` : ''}`);
   if (problems.length) failures.push(`history ${width}`);
   await historyPage.close();
 }
