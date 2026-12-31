@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.15.0 — unreleased
+## 0.15.0 — 2026-12-31
 
-The owner asked for one look in every card: the icon in a round disc on the left, then the name and its value. Needs the next major release of `@bitosome/ha-card-ui` (the pin moves when that is out).
+The owner asked for one look in every card: the icon in a round disc on the left, then the name and its value. Uses `@bitosome/ha-card-ui` 2.0.0.
 
 **The card**
 
@@ -24,7 +24,7 @@ The owner asked for one look in every card: the icon in a round disc on the left
 - Charge policy: the policies are tiles with an icon each, two to a row. The chosen one is lit and glows. While a choice is saved it keeps the keyboard focus.
 - Schedule and Force charge: what a switch reveals is inside its own tile, and the unit is inside its field. A price reads "€/kWh" there and in its limit ("≤ 0.150 €/kWh"), as in the chart. It said "EUR/kWh". Units that are not a currency code stay as they are configured.
 - Intelligent charging: the planned hours, the cars with their totals, and each car's settings are groups.
-- Charging history: the 30-day totals are three tiles with numbers in the size of every other tile; on a phone the energy and its cost share a row and the number of charges stands under them. The choice of car is the shared control with arrow keys, and each charge is a group. Units read "kWh" and "€/kWh", not in capitals. At 320 px the hours of a period no longer run into its kWh.
+- Charging history: the 30-day totals are three tiles with numbers in the size of every other tile; on a phone the energy and its cost share a row and the number of charges stands under them, and a long amount (SEK 165.40, or four digits) has a row of its own. The choice of car is the shared control with arrow keys, and each charge is a group. Units read "kWh" and "€/kWh", not in capitals. At 320 px the hours of a period no longer run into its kWh.
 - Charger details: each section is a group of facts.
 
 **Tests**
