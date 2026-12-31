@@ -2,7 +2,7 @@ import { LitElement, html, nothing } from "lit";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import { CARD_CSS } from "./styles/card";
 import {
-  familyStyles, dialogStyles, componentStyles, glowStyles, FamilyFlowController, renderFamilyDialog, showEntityMoreInfo,
+  familyStyles, headerStyles, telemetryStyles, dialogStyles, componentStyles, tileStyles, controlStyles, glowStyles, FamilyFlowController, renderFamilyDialog, showEntityMoreInfo,
   UI_ICONS, TONE_ICONS, pendingIndicator, formatHassNumber, formatHassCurrency, formatHassTime, formatHassDate, formatHassDateTime,
   formatHassDuration, hassTimeZone, UNAVAILABLE_TEXT, levelMeterMarkup, batteryTone, type Tone,
   FamilyChartController, chartFrame, chartLegend, chartStyles, chartTotalHeight, stepDecimals,
@@ -13,11 +13,10 @@ import {
 } from "@bitosome/ha-card-ui";
 import { buildGlow, type PulseColors } from "./shared/glow";
 import { ChargeHistory, chargedIntervals, joinIntervals, withLiveState } from "./charge-history";
+import { PENDING_INDICATOR, SWITCH, actionPill, escapeHtml, iconMarkup, navigationRow, rowDisc, switchRow, telemetryList, tileDisc } from "./markup";
 
-const CARD_VERSION = "0.14.0";
+const CARD_VERSION = "0.15.0";
 
-// String twin of the shared pendingIndicator(); this card renders through unsafeHTML.
-const PENDING_INDICATOR = `<span class="family-pending-indicator" aria-hidden="true"></span>`;
 // Warning plan lines keep readable text; the tone is the shared warning glyph in front, as on a
 // family notice (an orange 12px text fails contrast on light themes).
 const WARNING_GLYPH = `<ha-icon class="plan-tone-icon" icon="${TONE_ICONS.warning}" aria-hidden="true"></ha-icon>`;
@@ -68,6 +67,14 @@ const NO_CHARGING_PLANNED = "No charging planned";
 const SKIPPED_TEXT = "Skipped until unplugged";
 const SKIP_ICON = "mdi:skip-next-circle-outline";
 const RESUME_ICON = "mdi:play-circle-outline";
+const CHARGER_ICON = "mdi:ev-station";
+const PRICE_ICON = "mdi:currency-eur";
+const SAVING_ICON = "mdi:piggy-bank-outline";
+// The figures and facts of a charger tile: each with its icon on the left, by row id.
+const FACT_ICONS: Record<string, string> = {
+  charged: "mdi:battery-charging", planned: "mdi:calendar-clock", cost: "mdi:cash", saving: SAVING_ICON,
+  guaranteed: "mdi:shield-check-outline", extra: "mdi:battery-plus",
+};
 // The parts a charge went through (integration 0.0.14.0), as history names them.
 const HISTORY_PART_LABELS: Record<string, string> = {
   guaranteed: "Guaranteed", extra: "Extra", schedule: "Schedule", force: "Force charge", other: "Other",
@@ -76,6 +83,7 @@ const HISTORY_PART_LABELS: Record<string, string> = {
 const PERIOD_MIN_MS = 60_000;
 const PERIOD_MIN_KWH = 0.05;
 const NO_PRICE_YET = "No price yet";
+const NO_CHARGING_THEN = "No charging at this time";
 // The plan chart paints prices like the Real Electricity Price card: green at or below its
 // acceptable price. The card option `cheap_price_entity` names another limit.
 const DEFAULT_CHEAP_PRICE_ENTITY = "number.real_electricity_price_acceptable_price";
@@ -301,7 +309,7 @@ class SmartEVSEFlowCard extends LitElement {
     if (this._fieldDeferred.size) setTimeout(() => this._flushDeferredCommits(), 0);
   };
 
-  static styles = [familyStyles, dialogStyles, componentStyles, glowStyles, chartStyles];
+  static styles = [familyStyles, headerStyles, telemetryStyles, dialogStyles, componentStyles, tileStyles, controlStyles, glowStyles, chartStyles];
 
   static getStubConfig() {
     return {
@@ -1140,7 +1148,13 @@ class SmartEVSEFlowCard extends LitElement {
     });
     // No title, like the price card: the head is the readout alone, so a date, a time and a price
     // fit one line on a narrow phone. `below` is the line with what each car does at the selected time.
-    return chartFrame({ className: "plan-chart", readout: view.readout, body: view.svg, below: view.periods,
+    // That line keeps its height where no car charges, so it says so instead of leaving a gap.
+    const selection = view.model.selection;
+    const { start = 0, end = 0 } = selection?.range ?? { start: selection?.t, end: selection?.t };
+    const quiet = !!selection && data.lanes.length > 0 && selection.periods.every(({ lane, period }) => !period &&
+      !(lane.marker && (end > start ? lane.marker.t >= start && lane.marker.t < end : lane.marker.t === start)));
+    const below = quiet ? html`<div class="family-chart-periods" data-quiet>${NO_CHARGING_THEN}</div>` : view.periods;
+    return chartFrame({ className: "plan-chart", readout: view.readout, body: view.svg, below,
       legend: chartLegend(series, { periods: data.legend, bands: data.bandLegend }) });
   }
 
@@ -1163,8 +1177,9 @@ class SmartEVSEFlowCard extends LitElement {
     const saving = this._savingParts(totals.saving, payload.currency, !planned);
     if (!saving) return "";
     const baseline = baselineName(payload.baseline_kind);
-    return `<p class="plan-saving"${saving.tone ? ` data-tone="${saving.tone}"` : ""}><span class="plan-saving-label">Both cars</span> <span class="plan-saving-value">${this._wrapGlue(
-      saving.more ? `${saving.label} ≈ ${saving.amount} than ${baseline}` : `${saving.label} ≈ ${saving.amount} vs ${baseline}`)}</span></p>`;
+    return `<div class="plan-saving family-device-face"${saving.tone ? ` data-tone="${saving.tone}"` : ""}><div class="family-device-tile reading"><div class="family-device-layout">${
+      tileDisc({ icon: SAVING_ICON, tone: saving.tone as Tone | undefined })}<span class="family-device-text"><span class="family-device-name">Both cars</span> <span class="family-device-value plan-saving-value"><b>${
+      this._wrapGlue(`${saving.label} ≈ ${saving.amount}`)}</b> <small>${this._safe(`${saving.more ? "than" : "vs"} ${baseline}`)}</small></span></span></div></div></div>`;
   }
 
   _loadPlanPreferences() {
@@ -1411,12 +1426,7 @@ class SmartEVSEFlowCard extends LitElement {
   }
 
   _safe(value) {
-    return String(value ?? "")
-      .replaceAll("&", "&amp;")
-      .replaceAll("<", "&lt;")
-      .replaceAll(">", "&gt;")
-      .replaceAll('"', "&quot;")
-      .replaceAll("'", "&#39;");
+    return escapeHtml(value);
   }
 
   _pretty(value) {
@@ -2561,6 +2571,7 @@ class SmartEVSEFlowCard extends LitElement {
     // Visible progress sits on the triggering control; this announces it once.
     const status = busy ? `<span class="family-visually-hidden" role="status">Updating charging plan…</span>` : "";
     const pendingLine = `<span class="control-pending">${PENDING_INDICATOR}Updating…</span>`;
+    const unavailableLine = `<span class="family-unavailable">${UNAVAILABLE_TEXT}</span>`;
 
     if (this._forceWizardStep === "choose") {
       const scheduleEnabled = this._isSchedulePlanActive();
@@ -2636,24 +2647,24 @@ class SmartEVSEFlowCard extends LitElement {
                       <div class="glow-under wizard-option-glow" style="${this._safe(glowStyle)}" aria-hidden="true"><div class="glow-overlay"></div></div>
                       <div class="wizard-option ${choice.enabled ? "selected" : ""}">
                         <button
-                          class="wizard-option-main"
+                          class="family-row family-navigation-row wizard-option-main"
                           data-action="choose-force-mode"
                           data-mode="${this._safe(choice.mode)}"
                           type="button"
                           ${pending ? `aria-busy="true"` : ""}
                           ${!choice.available || busy ? "disabled" : ""}
                         >
-                          <span class="wizard-option-icon"><ha-icon icon="${this._safe(choice.icon)}" aria-hidden="true"></ha-icon></span>
-                          <span class="wizard-option-copy">
-                            <span class="wizard-option-title">${this._safe(choice.title)}${choice.tag ? `<span class="wizard-option-tag">${this._safe(choice.tag)}</span>` : ""}</span>
+                          ${rowDisc(choice.icon, choice.enabled ? "accent" : "neutral")}
+                          <span class="family-control-copy wizard-option-copy">
+                            <strong class="wizard-option-title">${this._safe(choice.title)}${choice.tag ? `<span class="wizard-option-tag">${this._safe(choice.tag)}</span>` : ""}</strong>
                             <span class="wizard-option-description">${this._safe(choice.description)}</span>
                             ${choice.detail ? `<span class="wizard-option-detail">${this._safe(choice.detail)}</span>` : ""}
                             ${pending ? pendingLine : !choice.canToggle ? `<span class="control-unavailable family-unavailable">${UNAVAILABLE_TEXT}</span>` : ""}
                           </span>
-                          <ha-icon class="wizard-option-next" icon="mdi:chevron-right" aria-hidden="true"></ha-icon>
+                          ${iconMarkup(UI_ICONS.next, "family-row-next")}
                         </button>
                         <button
-                          class="wizard-plan-toggle ${choice.enabled ? "selected" : ""}"
+                          class="wizard-plan-toggle"
                           data-action="toggle-charging-plan"
                           data-mode="${this._safe(choice.mode)}"
                           type="button"
@@ -2662,16 +2673,14 @@ class SmartEVSEFlowCard extends LitElement {
                           aria-label="${this._safe(choice.title)}"
                           ${pending ? `aria-busy="true"` : ""}
                           ${!choice.canToggle || (!choice.enabled && !this._isAvailable(this._config.controller_entity)) || busy ? "disabled" : ""}
-                        >
-                          <span class="wizard-plan-toggle-thumb"></span>
-                        </button>
+                        >${SWITCH}</button>
                       </div>
                     </div>
                   `;
                 })
                 .join("")}
             </div>
-            ${this._entity(this._config.charge_policy_entity) || this._entity(this._config.duty_cycle_entity) ? `<button class="advanced-settings" data-action="open-settings" type="button" aria-haspopup="dialog"><ha-icon icon="${UI_ICONS.settings}" aria-hidden="true"></ha-icon><span>Settings</span><ha-icon icon="${UI_ICONS.next}" aria-hidden="true"></ha-icon></button>` : ""}
+            ${this._entity(this._config.charge_policy_entity) || this._entity(this._config.duty_cycle_entity) ? navigationRow({ label: "Settings", icon: UI_ICONS.settings, className: "advanced-settings", attributes: { "data-action": "open-settings", "aria-haspopup": "dialog" } }) : ""}
             ${error}${status}</div>
           </div>
       `;
@@ -2703,38 +2712,13 @@ class SmartEVSEFlowCard extends LitElement {
       this._isAvailable(this._config.acceptable_price_entity) && this._isAvailable(this._config.price_entity);
     const field = isSchedule
       ? `
-          <button
-            class="wizard-schedule-entity"
-            data-action="open-more-info"
-            data-entity="${this._safe(this._config.schedule_entity)}"
-            type="button"
-            ${!scheduleEntity || busy ? "disabled" : ""}
-          >
-            <span class="wizard-option-icon"><ha-icon icon="mdi:calendar-clock" aria-hidden="true"></ha-icon></span>
-            <span class="wizard-option-copy">
-              <span class="wizard-option-title">${this._safe(scheduleName)}</span>
-            </span>
-            <ha-icon class="wizard-option-next" icon="mdi:chevron-right" aria-hidden="true"></ha-icon>
-          </button>
+          ${navigationRow({ label: scheduleName, icon: "mdi:calendar-clock", className: "wizard-schedule-entity",
+            attributes: { "data-action": "open-more-info", "data-entity": this._config.schedule_entity }, disabled: !scheduleEntity || busy })}
           ${priceAvailable || this._schedulePriceGate ? `<div class="wizard-expandable ${this._schedulePriceGate ? "expanded" : ""}">
-            <button
-              class="wizard-toggle ${this._schedulePriceGate ? "selected" : ""}"
-              data-action="toggle-schedule-price"
-              type="button"
-              role="switch"
-              aria-checked="${this._schedulePriceGate ? "true" : "false"}"
-              ${this._isPendingControl("schedule-price") ? `aria-busy="true"` : ""}
-              ${busy || (!priceReady && !this._schedulePriceGate) || (this._isSchedulePlanActive() && !this._isAvailable(this._schedulePriceEntity())) ? "disabled" : ""}
-            >
-              <span class="wizard-option-icon"><ha-icon icon="mdi:currency-eur" aria-hidden="true"></ha-icon></span>
-              <span class="wizard-toggle-copy">
-                <strong>Also require an acceptable price</strong>
-                ${this._isPendingControl("schedule-price") ? pendingLine : !priceReady ? `<span class="control-unavailable family-unavailable">${UNAVAILABLE_TEXT}</span>` : ""}
-              </span>
-              <span class="wizard-toggle-state ${this._schedulePriceGate ? "selected" : ""}" aria-hidden="true">
-                <span class="wizard-toggle-state-thumb"></span>
-              </span>
-            </button>
+            ${switchRow({ label: "Also require an acceptable price", icon: PRICE_ICON, className: "wizard-toggle", checked: this._schedulePriceGate, busy: this._isPendingControl("schedule-price"),
+              secondary: this._isPendingControl("schedule-price") ? pendingLine : !priceReady ? unavailableLine : "",
+              attributes: { "data-action": "toggle-schedule-price" },
+              disabled: Boolean(busy || (!priceReady && !this._schedulePriceGate) || (this._isSchedulePlanActive() && !this._isAvailable(this._schedulePriceEntity()))) })}
             ${
               this._schedulePriceGate
                 ? `
@@ -2751,24 +2735,10 @@ class SmartEVSEFlowCard extends LitElement {
         `
       : `
           ${timerAvailable || this._forceNowTimer ? `<div class="wizard-expandable ${this._forceNowTimer ? "expanded" : ""}">
-            <button
-              class="wizard-toggle ${this._forceNowTimer ? "selected" : ""}"
-              data-action="toggle-force-now-timer"
-              type="button"
-              role="switch"
-              aria-checked="${this._forceNowTimer ? "true" : "false"}"
-              ${this._isPendingControl("force-timer") ? `aria-busy="true"` : ""}
-              ${(!timerReady && !this._forceNowTimer) || busy || (this._isForcePlanActive() && !this._isAvailable(this._config.force_timer_entity)) ? "disabled" : ""}
-            >
-              <span class="wizard-option-icon"><ha-icon icon="mdi:timer-outline" aria-hidden="true"></ha-icon></span>
-              <span class="wizard-toggle-copy">
-                <strong>Stop after a set time</strong>
-                ${this._isPendingControl("force-timer") ? pendingLine : !timerReady ? `<span class="control-unavailable family-unavailable">${UNAVAILABLE_TEXT}</span>` : ""}
-              </span>
-              <span class="wizard-toggle-state ${this._forceNowTimer ? "selected" : ""}" aria-hidden="true">
-                <span class="wizard-toggle-state-thumb"></span>
-              </span>
-            </button>
+            ${switchRow({ label: "Stop after a set time", icon: "mdi:timer-outline", className: "wizard-toggle", checked: this._forceNowTimer, busy: this._isPendingControl("force-timer"),
+              secondary: this._isPendingControl("force-timer") ? pendingLine : !timerReady ? unavailableLine : "",
+              attributes: { "data-action": "toggle-force-now-timer" },
+              disabled: Boolean((!timerReady && !this._forceNowTimer) || busy || (this._isForcePlanActive() && !this._isAvailable(this._config.force_timer_entity))) })}
             ${
               this._forceNowTimer
                 ? `<div class="wizard-expansion">${this._forceDurationField(
@@ -2778,24 +2748,10 @@ class SmartEVSEFlowCard extends LitElement {
             }
           </div>` : ""}
           ${priceAvailable || this._forceNowPrice ? `<div class="wizard-expandable ${this._forceNowPrice ? "expanded" : ""}">
-            <button
-              class="wizard-toggle ${this._forceNowPrice ? "selected" : ""}"
-              data-action="toggle-force-now-price"
-              type="button"
-              role="switch"
-              aria-checked="${this._forceNowPrice ? "true" : "false"}"
-              ${this._isPendingControl("force-price") ? `aria-busy="true"` : ""}
-              ${(!priceReady && !this._forceNowPrice) || busy || (this._isForcePlanActive() && !this._isAvailable(this._config.force_price_entity)) ? "disabled" : ""}
-            >
-              <span class="wizard-option-icon"><ha-icon icon="mdi:currency-eur" aria-hidden="true"></ha-icon></span>
-              <span class="wizard-toggle-copy">
-                <strong>Require an acceptable price</strong>
-                ${this._isPendingControl("force-price") ? pendingLine : !priceReady ? `<span class="control-unavailable family-unavailable">${UNAVAILABLE_TEXT}</span>` : ""}
-              </span>
-              <span class="wizard-toggle-state ${this._forceNowPrice ? "selected" : ""}" aria-hidden="true">
-                <span class="wizard-toggle-state-thumb"></span>
-              </span>
-            </button>
+            ${switchRow({ label: "Require an acceptable price", icon: PRICE_ICON, className: "wizard-toggle", checked: this._forceNowPrice, busy: this._isPendingControl("force-price"),
+              secondary: this._isPendingControl("force-price") ? pendingLine : !priceReady ? unavailableLine : "",
+              attributes: { "data-action": "toggle-force-now-price" },
+              disabled: Boolean((!priceReady && !this._forceNowPrice) || busy || (this._isForcePlanActive() && !this._isAvailable(this._config.force_price_entity))) })}
             ${
               this._forceNowPrice
                 ? `<div class="wizard-expansion">${this._forceWizardNumberField(
@@ -2988,8 +2944,9 @@ class SmartEVSEFlowCard extends LitElement {
     return `
       <section class="intelligent-vehicle" aria-label="${this._safe(name)}" data-vehicle="${this._safe(key)}">
         <div class="intelligent-vehicle-head">
-          <span class="intelligent-vehicle-name">${this._safe(name)}</span>
-          ${learning ? `<span class="intelligent-fact">${this._safe(learning)}</span>` : ""}
+          ${rowDisc("mdi:car-electric")}
+          <span class="family-control-copy"><strong class="intelligent-vehicle-name">${this._safe(name)}</strong>${
+            learning ? `<small class="intelligent-fact">${this._safe(learning)}</small>` : ""}</span>
         </div>
         <div class="intelligent-vehicle-fields">
           ${hasReadyBy ? this._intelligentTimeField(readyBy, name) : ""}
@@ -3033,24 +2990,9 @@ class SmartEVSEFlowCard extends LitElement {
     const fact = on && this._isIntelligentPlanActive() ? this._intelligentTopUpFact(ids, now) : "";
     return `
       <div class="wizard-expandable intelligent-top-up ${on ? "expanded" : ""}">
-        <button
-          class="wizard-toggle ${on ? "selected" : ""}"
-          data-action="toggle-intelligent-top-up"
-          type="button"
-          role="switch"
-          aria-checked="${on ? "true" : "false"}"
-          ${pending ? `aria-busy="true"` : ""}
-          ${this._writePending || !ready ? "disabled" : ""}
-        >
-          <span class="wizard-option-icon"><ha-icon icon="mdi:battery-plus" aria-hidden="true"></ha-icon></span>
-          <span class="wizard-toggle-copy">
-            <strong>Top up when price is low</strong>
-            ${pending ? pendingLine : !ready ? `<span class="control-unavailable family-unavailable">${UNAVAILABLE_TEXT}</span>` : ""}
-          </span>
-          <span class="wizard-toggle-state ${on ? "selected" : ""}" aria-hidden="true">
-            <span class="wizard-toggle-state-thumb"></span>
-          </span>
-        </button>
+        ${switchRow({ label: "Top up when price is low", icon: "mdi:battery-plus", className: "wizard-toggle", checked: on, busy: pending,
+          secondary: pending ? pendingLine : !ready ? `<span class="family-unavailable">${UNAVAILABLE_TEXT}</span>` : "",
+          attributes: { "data-action": "toggle-intelligent-top-up" }, disabled: this._writePending || !ready })}
         ${on && (priceField || fact) ? `<div class="wizard-expansion">${priceField}${fact}</div>` : ""}
       </div>
     `;
@@ -3135,11 +3077,9 @@ class SmartEVSEFlowCard extends LitElement {
       // The charge policy is always reachable from the plan (0.11.0: it was there only while
       // two cars were planned). With an order it names the charger that goes first.
       const chargesFirst = policyMeta
-        ? `<button class="setting-tile intelligent-order" data-action="open-submenu" data-entity="${this._safe(policyEntity)}" type="button" ${!policyMeta.supported || this._writePending ? "disabled" : ""}>
-            <div class="setting-icon"><ha-icon icon="mdi:source-fork" aria-hidden="true"></ha-icon></div>
-            <div class="setting-copy"><div class="setting-label">${firstLabel ? "Charges first" : "Charge policy"}</div><div class="setting-value">${this._safe(firstLabel || this._chargePolicyDisplay(this._state(policyEntity)))}</div></div>
-            <ha-icon class="setting-next" icon="${UI_ICONS.next}" aria-hidden="true"></ha-icon>
-          </button>`
+        ? navigationRow({ label: firstLabel ? "Charges first" : "Charge policy", icon: "mdi:source-fork", className: "intelligent-order", surface: false,
+            secondary: this._safe(firstLabel || this._chargePolicyDisplay(this._state(policyEntity))),
+            attributes: { "data-action": "open-submenu", "data-entity": policyEntity }, disabled: !policyMeta.supported || this._writePending })
         : firstLabel ? `<p class="intelligent-fact">Charges first: ${this._safe(firstLabel)}</p>` : "";
       const facts: string[] = [];
       if (forceActive) facts.push("Resumes after Force charge");
@@ -3237,17 +3177,11 @@ class SmartEVSEFlowCard extends LitElement {
   _settingTile({ entityId, icon, label, value, presentation = "inline" }) {
     if (!entityId || !this._entity(entityId)) return "";
     const meta = this._editorMeta(entityId);
-    const action = presentation === "submenu" ? "open-submenu" : "edit";
-    return `
-      <button class="setting-tile" data-action="${this._safe(action)}" data-entity="${this._safe(entityId)}" type="button" aria-haspopup="dialog" ${!meta.supported || this._writePending ? "disabled" : ""}>
-        <div class="setting-icon"><ha-icon icon="${this._safe(icon)}" aria-hidden="true"></ha-icon></div>
-        <div class="setting-copy">
-          <div class="setting-label">${this._safe(label)}</div>
-          <div class="setting-value ${meta.supported ? "" : "family-unavailable"}">${meta.supported ? this._safe(value) : UNAVAILABLE_TEXT}</div>
-        </div>
-        <ha-icon class="setting-next" icon="${UI_ICONS.next}" aria-hidden="true"></ha-icon>
-      </button>
-    `;
+    return navigationRow({
+      label, icon, className: "setting-tile", secondary: meta.supported ? this._safe(value) : UNAVAILABLE_TEXT,
+      attributes: { "data-action": presentation === "submenu" ? "open-submenu" : "edit", "data-entity": entityId, "aria-haspopup": "dialog" },
+      disabled: !meta.supported || this._writePending,
+    });
   }
 
   _settingEditor(entityId, meta, draft) {
@@ -3490,11 +3424,14 @@ class SmartEVSEFlowCard extends LitElement {
     const totalCost = currencies.size === 1 ? formatHassCurrency(this._hass, priced.reduce((sum, { record }) => sum + record.cost, 0), { currency: [...currencies][0], digits: 2 }) : "";
     const pricedKwh = priced.reduce((sum, { record }) => sum + (this._num(record.priced_kwh) ?? 0), 0);
     const totalPrice = totalCost && currencies.size === 1 ? this._averagePrice(priced.reduce((sum, { record }) => sum + record.cost, 0), pricedKwh, [...currencies][0]) : "";
-    const totals = recent.length ? `<dl class="history-totals" aria-label="Last 30 days">
-        <div><dt>Last 30 days</dt><dd>${this._safe(formatHassNumber(this._hass, totalKwh, { digits: 0 }))}<small> kWh</small></dd></div>
-        ${totalCost && totalCost !== UNAVAILABLE_TEXT ? `<div><dt>Cost</dt><dd>≈ ${this._safe(totalCost)}${totalPrice ? `<span class="history-total-sub">${this._safe(totalPrice)}</span>` : ""}</dd></div>` : ""}
-        <div><dt>Charges</dt><dd>${recent.length}</dd></div>
-      </dl>` : "";
+    const totalCells = [
+      { label: "Last 30 days", icon: "mdi:lightning-bolt-outline", value: `${this._safe(formatHassNumber(this._hass, totalKwh, { digits: 0 }))}<small> kWh</small>` },
+      ...(totalCost && totalCost !== UNAVAILABLE_TEXT ? [{ label: "Cost", icon: "mdi:cash",
+        value: `≈ ${this._safe(totalCost)}${totalPrice ? `<span class="history-total-sub">${this._safe(totalPrice)}</span>` : ""}` }] : []),
+      { label: "Charges", icon: "mdi:counter", value: String(recent.length) },
+    ];
+    const totals = recent.length
+      ? telemetryList({ className: "history-totals", columns: totalCells.length, cells: totalCells, attributes: { "aria-label": "Last 30 days" } }) : "";
     // One selector: a track with a segment per car.
     const filters = cars.length > 1 ? `<div class="history-filter" role="group" aria-label="Show charges of">${["all", ...cars].map((car) =>
       `<button class="history-filter-option" type="button" data-action="history-filter" data-value="${this._safe(car)}" aria-pressed="${car === filter ? "true" : "false"}">${this._safe(car === "all" ? "All" : car)}</button>`).join("")}</div>` : "";
@@ -3806,8 +3743,7 @@ class SmartEVSEFlowCard extends LitElement {
 
   // Facts of a charger tile as label/value rows: a car without a known level, a charger without a car.
   _factRows(rows: Array<{ id: string; label: string; value: string }>) {
-    if (!rows.length) return "";
-    return `<dl class="plan-rows">${rows.map((row) => `<div class="plan-row" data-row="${this._safe(row.id)}"><dt>${this._safe(row.label)}</dt><dd>${this._wrapGlue(row.value)}</dd></div>`).join("")}</dl>`;
+    return this._telemetry("plan-rows", rows.map((row) => ({ ...row, html: `<span class="fact">${this._wrapGlue(row.value)}</span>` })), 2);
   }
 
   // A fact value in two parts, a main figure and a quieter second part, with the same text
@@ -3850,9 +3786,19 @@ class SmartEVSEFlowCard extends LitElement {
   // main figure with a quieter line under it. History has one entry, the row under the tiles
   // (0.9.0): the figures are not controls.
   _statRows(rows: Array<{ id: string; label: string; value: string; tone?: string }>) {
+    return this._telemetry("plan-stats", rows.map((row) => ({ ...row, html: `<span class="fact">${this._factParts(row.value)}</span>` })), 3);
+  }
+
+  // Small readings inside the tile, like the weather tile of Space Hub: icon on the left of label
+  // and value, each on a faint face of its own.
+  _telemetry(className: string, rows: Array<{ id: string; label: string; html: string; tone?: string }>, columns: number) {
     if (!rows.length) return "";
-    return `<dl class="plan-stats">${rows.map((row) =>
-      `<div class="plan-row" data-row="${this._safe(row.id)}"${row.tone ? ` data-tone="${this._safe(row.tone)}"` : ""}><dt>${this._safe(row.label)}</dt><dd><span class="fact">${this._factParts(row.value)}</span></dd></div>`).join("")}</dl>`;
+    return telemetryList({
+      // One reading alone is one line: its label on the left and its value at the end.
+      className: rows.length === 1 ? `${className} single` : className, cellClass: "plan-row", columns: Math.min(columns, rows.length),
+      cells: rows.map((row) => ({ label: row.label, icon: FACT_ICONS[row.id] || "mdi:information-outline", value: row.html,
+        attributes: { "data-row": row.id, "data-tone": row.tone } })),
+    });
   }
 
   // One tile per charger: icon, charger, vehicle and state with the battery level, the shared
@@ -3923,11 +3869,12 @@ class SmartEVSEFlowCard extends LitElement {
         <section class="ev-node ${this._safe(ev.key)} tone-${this._safe(ev.tone)} visual-${this._safe(ev.visual)}${ev.connected ? "" : " compact"}"
           aria-label="${this._safe(ev.smartevseName)}">
           <div class="charger-heading">
-            <span class="charger-icon"><ha-icon icon="mdi:ev-station" aria-hidden="true"></ha-icon></span>
+            ${tileDisc({ icon: CHARGER_ICON, on: ev.isCharging && !ev.hasError, unavailable: !ev.available, className: "charger-icon",
+              tone: ev.hasError ? "error" : ev.tone === "complete" ? "success" : undefined })}
             <div class="charger-copy">
               <div class="charger-name">${this._safe(ev.smartevseName)}</div>
               ${ev.connected ? `<div class="vehicle-name">${this._safe(vehicleTitle)}</div>` : ""}
-              <div class="charger-status"><span class="state-dot" aria-hidden="true"></span>${next
+              <div class="charger-status">${next
                 ? `<dl class="plan-next"><div class="plan-row" data-row="next"><dt>Next</dt><dd>${this._wrapGlue(next.value)}</dd></div></dl>`
                 : this._safe(status)}</div>
             </div>
@@ -3936,12 +3883,14 @@ class SmartEVSEFlowCard extends LitElement {
           ${meter}${scale}
           ${ev.hasError ? `<p class="charger-message" role="status">${this._safe(ev.error)}</p>` : !ev.available ? `<p class="charger-message">Status cannot be read. Check the charger connection.</p>` : ""}
           ${note || facts ? `<div class="charger-plan">${note}${facts}</div>` : ""}
-          ${skipEntity ? `<button class="charger-skip" type="button" data-action="toggle-skip" data-charger="${this._safe(ev.key)}"${this._skipPending === ev.key ? ` disabled aria-busy="true"` : ""}
-            aria-label="${this._safe(`${skipped ? "Charge" : "Skip charging"} ${vehicleTitle}`)}">${skipped ? "Charge this car" : "Skip this charge"}<ha-icon icon="${skipped ? RESUME_ICON : SKIP_ICON}" aria-hidden="true"></ha-icon></button>` : ""}
+          <div class="charger-actions">
+            ${skipEntity ? actionPill({ label: skipped ? "Charge this car" : "Skip this charge", icon: skipped ? RESUME_ICON : SKIP_ICON, className: "charger-skip",
+              busy: this._skipPending === ev.key,
+              attributes: { "data-action": "toggle-skip", "data-charger": ev.key, "aria-label": `${skipped ? "Charge" : "Skip charging"} ${vehicleTitle}` } }) : ""}
+            ${actionPill({ label: ev.connected ? "Charger details" : "Details", icon: UI_ICONS.details, className: "charger-details",
+              attributes: { "data-action": "open-charger-details", "aria-haspopup": "dialog", "data-charger": ev.key, "aria-label": `${ev.smartevseName} charger details` } })}
+          </div>
           ${this._skipError[ev.key] ? this._notice("error", this._skipError[ev.key]) : ""}
-          <button class="charger-details" type="button" data-action="open-charger-details" aria-haspopup="dialog" data-charger="${this._safe(ev.key)}" aria-label="${this._safe(ev.smartevseName)} charger details">
-            Charger details<ha-icon icon="${UI_ICONS.details}" aria-hidden="true"></ha-icon>
-          </button>
         </section>
       </div>`;
   }
@@ -4385,10 +4334,11 @@ class SmartEVSEFlowCard extends LitElement {
       || sortedHeroGroups.some((group) => groupNotes(group).length || group.pills.length));
     const headMarkup = `
             <section class="house-node overview-header visual-${this._safe(heroVisual)}">
-              <div class="overview-head">
-                <div class="overview-heading-copy">
-                  <h2 class="overview-title">EV charging</h2>
-                  <p class="status-title${plainHero ? " family-visually-hidden" : ""}">${this._safe(activeTitle)}</p>
+              <div class="overview-head family-header">
+                <span class="family-brand${flowingEv ? " on" : ""}">${iconMarkup(CHARGER_ICON)}</span>
+                <div class="overview-heading-copy family-identity">
+                  <h2 class="overview-title family-title">EV charging</h2>
+                  <p class="status-title family-subtitle${plainHero ? " family-visually-hidden" : ""}">${this._safe(activeTitle)}</p>
                 </div>
                 <button
                   class="status-hero mode-chip"
@@ -4422,14 +4372,17 @@ class SmartEVSEFlowCard extends LitElement {
               ${this._evNode(ev2)}
             </div>
             ${this._planSaving(ev1, ev2)}
-            <button class="advanced-settings charging-history-launcher" data-action="open-history" type="button" aria-haspopup="dialog"><ha-icon icon="${UI_ICONS.history}" aria-hidden="true"></ha-icon><span class="launcher-copy"><span class="launcher-title">Charging history</span></span><ha-icon icon="${UI_ICONS.next}" aria-hidden="true"></ha-icon></button>
+            ${navigationRow({ label: "Charging history", icon: UI_ICONS.history, className: "charging-history-launcher",
+              attributes: { "data-action": "open-history", "aria-haspopup": "dialog" } })}
     `;
     // Plan periods take the charger's LED colours, like the ring on the car tile.
     const idleRgb = this._wledRgb(wledVisuals, "idle");
     const chargingRgb = this._wledRgb(wledVisuals, "charging");
     const cardStyle = [wledStyleVars,
       idleRgb ? `--family-chart-period-planned: rgba(${idleRgb}, 0.75);` : "",
-      chargingRgb ? `--family-chart-period-active: rgb(${chargingRgb}); --family-chart-period-active-duration: ${this._wledGlowDuration(wledVisuals, "charging")}s;` : "",
+      // The lit disc of the card and of the charger is the colour of the glow under it. A glow is
+      // see-through and a disc is solid, so the disc takes the edge off a pure LED colour.
+      chargingRgb ? `--sdc-charging-fill: color-mix(in srgb, rgb(${chargingRgb}) 70%, gray); --family-chart-period-active: rgb(${chargingRgb}); --family-chart-period-active-duration: ${this._wledGlowDuration(wledVisuals, "charging")}s;` : "",
     ].filter(Boolean).join(" ");
 
     const dialogMarkup = this._flow.current === "history" ? this._chargingHistory() : this._chargerDetailsKey ? this._chargerDetails(ev1, ev2) : this._forceWizardModal() ||

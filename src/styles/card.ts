@@ -68,98 +68,15 @@ ha-card {
   opacity: 0;
 }
 
-.setting-tile {
-  appearance: none;
-  display: grid;
-  grid-template-columns: 28px 1fr;
-  align-items: start;
-  gap: var(--medium-gap);
-  width: 100%;
-  padding: var(--tile-padding);
-  border-radius: var(--tile-border-radius);
-  border: 0;
-  background: var(--sdc-surface-control);
-  box-shadow: var(--tile-shadow-default);
-  color: inherit;
-  cursor: pointer;
-  font: inherit;
-  position: relative;
-  z-index: 1;
-  text-align: left;
-  overflow: hidden;
-  clip-path: inset(0 round var(--tile-border-radius));
-  background-clip: padding-box;
-  --control-button-border-radius: var(--tile-border-radius);
-  transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
-}
-
 .setting-controls {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.setting-controls .setting-tile {
-  min-height: 62px;
-  border-radius: var(--tile-border-radius);
-  background: var(--sdc-surface-control);
-}
-
-.setting-tile-editing {
-  cursor: default;
-  transform: none;
-}
-
-.setting-icon {
-  display: grid;
-  place-items: center;
-  align-self: start;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--chip-border-radius);
-  background: var(--chip-background-color);
-  color: var(--secondary-text-color);
-  transition: color 0.12s ease, background 0.12s ease;
-}
-
-.setting-icon ha-icon {
-  --mdc-icon-size: var(--sdc-font-icon);
-  color: inherit;
-  display: inline-grid;
-  place-items: center;
-  width: var(--sdc-font-icon);
-  height: var(--sdc-font-icon);
-  font-size: var(--sdc-font-icon);
-  line-height: 1;
-}
-
-.setting-copy {
-  display: grid;
-  align-content: start;
-  gap: 2px;
-  min-width: 0;
-}
-
-.setting-label,
 .section-title span {
   color: var(--sdc-text-muted);
   font-size: 12px;
   font-weight: 500;
   line-height: 1.3;
-}
-
-.setting-value,
-.status-title {
-  font-weight: var(--sdc-weight-strong);
-}
-
-.setting-label {
-  margin-bottom: 0;
-}
-
-.setting-value {
-  font-size: var(--sdc-font-value);
-  line-height: 1.2;
-  margin-bottom: 0;
-  transition: color 0.12s ease;
 }
 
 .setting-editor {
@@ -188,50 +105,24 @@ ha-card {
   box-shadow: 0 0 0 2px var(--primary-color, var(--status-active-color));
 }
 
-:where(
-  .setting-tile,
-  .wizard-option-main,
-  .wizard-plan-toggle,
-  .wizard-schedule-entity,
-  .wizard-toggle,
-  .status-hero
-) {
-  transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
+.status-hero {
+  transition: transform 0.12s ease, filter 0.12s ease;
 }
 
-:where(
-  .setting-tile,
-  .wizard-option-main,
-  .wizard-plan-toggle,
-  .wizard-schedule-entity,
-  .wizard-toggle,
-  .status-hero
-):focus-visible {
+.status-hero:focus-visible,
+.wizard-plan-toggle:focus-visible {
   outline: 2px solid var(--primary-color, var(--status-active-color));
   outline-offset: 2px;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  :where(
-    .setting-tile,
-    .wizard-option-main,
-    .wizard-plan-toggle,
-    .wizard-schedule-entity,
-    .wizard-toggle,
-    .status-hero
-  ):not(:disabled):hover {
+  .status-hero:not(:disabled):hover,
+  .family-row:not(:disabled):hover {
     filter: brightness(1.05);
   }
 }
 
-:where(
-  .setting-tile,
-  .wizard-option-main,
-  .wizard-plan-toggle,
-  .wizard-schedule-entity,
-  .wizard-toggle,
-  .status-hero
-):not(:disabled):active {
+.status-hero:not(:disabled):active {
   transform: scale(0.99);
 }
 
@@ -239,24 +130,6 @@ ha-card {
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   margin-bottom: 0;
-}
-
-.settings-panel .setting-tile {
-  min-height: 56px;
-  padding: 8px;
-  align-items: center;
-}
-
-.settings-panel .setting-icon {
-  align-self: center;
-}
-
-.settings-panel .setting-copy {
-  align-content: center;
-}
-
-.settings-panel .setting-tile-editing {
-  grid-column: 1 / -1;
 }
 
 .force-wizard-panel { --wizard-tile-height: 64px; }
@@ -292,6 +165,10 @@ ha-card {
   overflow-wrap: anywhere;
 }
 
+.force-wizard-panel .dialog-content > .advanced-settings {
+  margin-top: var(--medium-gap);
+}
+
 .wizard-options,
 .wizard-step-body {
   display: grid;
@@ -314,55 +191,28 @@ ha-card {
   z-index: 1;
 }
 
-.wizard-option-main {
-  appearance: none;
-  display: grid;
-  grid-template-columns: 36px minmax(0, 1fr) 18px;
-  align-items: center;
-  gap: var(--medium-gap);
-  min-width: 0;
+/* The rows, discs and switches of the dialog pages are the shared ones (controlStyles). */
+.wizard-option .wizard-option-main {
   min-height: var(--wizard-tile-height);
-  padding: var(--tile-padding);
-  border: 0;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  font: inherit;
-  text-align: left;
+  padding: 10px 4px 10px 12px;
 }
 
+.wizard-option .wizard-option-main:focus-visible {
+  outline-offset: -3px;
+}
+
+/* A 44px target around the switch. */
 .wizard-plan-toggle {
-  appearance: none;
-  position: relative;
-  width: 38px;
-  height: 22px;
-  margin: 0 10px 0 4px;
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0 8px 0 0;
   padding: 0;
   border: 0;
   border-radius: var(--chip-border-radius);
-  background: color-mix(in srgb, var(--secondary-text-color) 34%, transparent);
+  background: transparent;
   cursor: pointer;
-  transition: background 0.15s ease, filter 0.12s ease, transform 0.12s ease;
-}
-
-.wizard-plan-toggle-thumb {
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--sdc-action-foreground);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
-  transition: transform 0.15s ease;
-}
-
-.wizard-plan-toggle.selected {
-  background: var(--sdc-action-color);
-}
-
-.wizard-plan-toggle.selected .wizard-plan-toggle-thumb {
-  transform: translateX(16px);
 }
 
 .wizard-option.selected {
@@ -374,80 +224,31 @@ ha-card {
   opacity: 1;
 }
 
-.wizard-option-main:disabled,
-.wizard-plan-toggle:disabled,
-.wizard-toggle:disabled,
-.wizard-schedule-entity:disabled {
+.wizard-plan-toggle:disabled {
   cursor: default;
-  opacity: 0.55;
+  opacity: 0.45;
 }
 
 /* The control whose write is in flight stays readable while the others dim. */
-.wizard-option-main[aria-busy="true"]:disabled,
-.wizard-plan-toggle[aria-busy="true"]:disabled,
-.wizard-toggle[aria-busy="true"]:disabled {
+.wizard-plan-toggle[aria-busy="true"]:disabled {
   cursor: progress;
   opacity: 1;
 }
 
-.wizard-option-icon {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--chip-border-radius);
-  background: var(--chip-background-color);
-  color: var(--sdc-action-color);
-}
-
-.wizard-option-icon ha-icon,
-.wizard-option-next {
-  --mdc-icon-size: 18px;
-}
-
-.wizard-option-copy,
-.wizard-toggle-copy {
-  display: grid;
-  gap: 3px;
-  min-width: 0;
+.force-wizard-panel .family-row[aria-busy="true"]:disabled > *,
+.force-wizard-panel .family-row[aria-busy="true"]:disabled strong {
+  opacity: 1;
 }
 
 .wizard-option-title,
-.wizard-toggle-copy strong,
 .wizard-field-label {
   font-size: var(--sdc-font-value);
-  font-weight: var(--sdc-weight-strong);
-  line-height: 1.2;
+  font-weight: var(--sdc-weight-medium);
+  line-height: 1.35;
 }
 
-.wizard-option-next {
-  color: var(--sdc-text-muted);
-}
-
-.wizard-option.selected .wizard-option-next {
-  color: var(--sdc-action-color);
-}
-
-.wizard-schedule-entity {
-  display: grid;
-  align-items: center;
-  gap: var(--medium-gap);
-  padding: var(--tile-padding);
-  border-radius: var(--tile-border-radius);
-  background: var(--sdc-surface-control);
-}
-
-.wizard-schedule-entity {
-  appearance: none;
-  grid-template-columns: 36px minmax(0, 1fr) 18px;
-  width: 100%;
+.force-wizard-panel .wizard-schedule-entity {
   min-height: var(--wizard-tile-height);
-  border: 0;
-  box-shadow: var(--tile-shadow-default);
-  color: var(--primary-text-color);
-  cursor: pointer;
-  font: inherit;
-  text-align: left;
 }
 
 .wizard-expandable {
@@ -463,37 +264,15 @@ ha-card {
   box-shadow: var(--tile-shadow-default);
 }
 
-.wizard-toggle {
-  appearance: none;
-  display: grid;
-  grid-template-columns: 36px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--medium-gap);
-  width: 100%;
-  min-height: var(--wizard-tile-height);
-  padding: var(--tile-padding);
-  border: 0;
-  border-radius: var(--tile-border-radius);
-  background: var(--sdc-surface-control);
-  color: var(--primary-text-color);
-  cursor: pointer;
-  font: inherit;
-  text-align: left;
-}
-
+/* The switch and the field it opens share one tile. */
 .wizard-expandable .wizard-toggle {
+  min-height: var(--wizard-tile-height);
+  padding: 10px 12px;
   border-radius: inherit;
-  background: transparent;
 }
 
-.wizard-expandable.expanded .wizard-toggle {
-  border-radius: var(--tile-border-radius) var(--tile-border-radius) 0 0;
-}
-
-.wizard-toggle.selected {
-  --pulse-weak: rgba(var(--sdc-led-idle-rgb), var(--sdc-led-idle-weak-alpha));
-  --pulse-strong: rgba(var(--sdc-led-idle-rgb), var(--sdc-led-idle-strong-alpha));
-  box-shadow: none;
+.wizard-expandable .wizard-toggle:focus-visible {
+  outline-offset: -3px;
 }
 
 .wizard-expansion {
@@ -505,36 +284,6 @@ ha-card {
 .wizard-expandable .wizard-field {
   border-radius: 0;
   background: transparent;
-}
-
-.wizard-toggle-state {
-  position: relative;
-  width: 38px;
-  height: 22px;
-  flex: 0 0 auto;
-  border-radius: var(--chip-border-radius);
-  background: color-mix(in srgb, var(--secondary-text-color) 34%, transparent);
-  transition: background 0.15s ease;
-}
-
-.wizard-toggle-state-thumb {
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--sdc-action-foreground);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
-  transition: transform 0.15s ease;
-}
-
-.wizard-toggle-state.selected {
-  background: var(--sdc-action-color);
-}
-
-.wizard-toggle-state.selected .wizard-toggle-state-thumb {
-  transform: translateX(16px);
 }
 
 .wizard-field {
@@ -737,13 +486,11 @@ ha-card {
   gap: 2px var(--large-gap);
 }
 
-.setting-tile.intelligent-order {
-  grid-template-columns: 28px minmax(0, 1fr) 18px;
-  align-items: center;
+.intelligent-plan .intelligent-order {
   min-height: 48px;
-  padding: var(--tile-padding);
-  background: var(--chip-background-color);
-  box-shadow: none;
+  padding-top: var(--medium-gap);
+  border-top: 1px solid color-mix(in srgb, var(--sdc-text-muted) 22%, transparent);
+  border-radius: 0;
 }
 
 .intelligent-settings {
@@ -753,10 +500,9 @@ ha-card {
 
 .intelligent-vehicle-head {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 2px var(--large-gap);
+  align-items: center;
+  gap: var(--large-gap);
+  margin-bottom: 4px;
 }
 
 .intelligent-vehicle-fields {
@@ -865,12 +611,6 @@ ha-card {
   clip-path: inset(0 round var(--tile-border-radius));
   background-clip: padding-box;
   --control-button-border-radius: var(--tile-border-radius);
-  transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
-}
-
-.status-hero:focus-visible {
-  outline: 2px solid var(--primary-color, var(--status-active-color));
-  outline-offset: 2px;
 }
 
 .status-hero.visual-charging {

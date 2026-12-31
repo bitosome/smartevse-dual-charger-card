@@ -375,8 +375,8 @@ const settingsTilesShareOneHeight =
   (root.querySelector('style')?.textContent || '').includes('--wizard-tile-height: 64px') &&
   (root.querySelector('style')?.textContent || '').includes('min-height: var(--wizard-tile-height)');
 const scheduleSubmenuUsesTileIcons =
-  root.querySelector('[data-action="open-more-info"] .wizard-option-icon ha-icon')?.getAttribute('icon') === 'mdi:calendar-clock' &&
-  !!root.querySelector('[data-action="toggle-schedule-price"] .wizard-option-icon ha-icon');
+  root.querySelector('[data-action="open-more-info"] > .family-row-disc:first-child ha-icon')?.getAttribute('icon') === 'mdi:calendar-clock' &&
+  !!root.querySelector('[data-action="toggle-schedule-price"] > .family-row-disc:first-child ha-icon');
 console.log(`${moreInfoEntity === 'schedule.charging' ? 'PASS' : 'FAIL'}: schedule entity opens Home Assistant more-info`);
 console.log(`${scheduleNavigationIsClean ? 'PASS' : 'FAIL'}: wizard pages use only the top back arrow`);
 console.log(`${settingsUseTitlesOnly ? 'PASS' : 'FAIL'}: settings dialogs omit explanatory copy and its layout`);
@@ -392,8 +392,8 @@ const schedulePriceExpandsInline =
   !!schedulePriceInput?.closest('.wizard-expandable')?.querySelector('[data-action="toggle-schedule-price"]');
 const schedulePriceUsesSwitch =
   root.querySelector('[data-action="toggle-schedule-price"]')?.getAttribute('aria-checked') === 'true' &&
-  !!root.querySelector('[data-action="toggle-schedule-price"] .wizard-toggle-state.selected .wizard-toggle-state-thumb') &&
-  !root.querySelector('[data-action="toggle-schedule-price"] ha-icon.wizard-toggle-state');
+  !!root.querySelector('[data-action="toggle-schedule-price"][role="switch"] > .family-switch:last-child') &&
+  root.querySelectorAll('[data-action="toggle-schedule-price"] ha-icon').length === 1;
 console.log(`${schedulePriceExpandsInline ? 'PASS' : 'FAIL'}: schedule price field expands inside its option tile`);
 console.log(`${schedulePriceUsesSwitch ? 'PASS' : 'FAIL'}: schedule submenu uses a switch instead of a tick indicator`);
 if (!schedulePriceExpandsInline || !schedulePriceUsesSwitch) ok = false;
@@ -497,8 +497,8 @@ const forceChargeIsConcise =
   !root.querySelector('[data-action="apply-force-mode"]') &&
   !root.querySelector('.wizard-actions');
 const forceSubmenuUsesTileIcons =
-  root.querySelector('[data-action="toggle-force-now-timer"] .wizard-option-icon ha-icon')?.getAttribute('icon') === 'mdi:timer-outline' &&
-  !!root.querySelector('[data-action="toggle-force-now-price"] .wizard-option-icon ha-icon');
+  root.querySelector('[data-action="toggle-force-now-timer"] > .family-row-disc:first-child ha-icon')?.getAttribute('icon') === 'mdi:timer-outline' &&
+  !!root.querySelector('[data-action="toggle-force-now-price"] > .family-row-disc:first-child ha-icon');
 console.log(`${forceChargeIsConcise ? 'PASS' : 'FAIL'}: force-charge submenu contains customization controls only`);
 console.log(`${forceSubmenuUsesTileIcons ? 'PASS' : 'FAIL'}: force submenu tiles use the shared leading icon treatment`);
 if (!forceChargeIsConcise || !forceSubmenuUsesTileIcons) ok = false;
@@ -593,8 +593,8 @@ const priceExpandsInline =
 const forceNowUsesSwitches =
   root.querySelector('[data-action="toggle-force-now-timer"]')?.getAttribute('aria-checked') === 'true' &&
   root.querySelector('[data-action="toggle-force-now-price"]')?.getAttribute('aria-checked') === 'true' &&
-  root.querySelectorAll('.wizard-step-panel .wizard-toggle-state.selected .wizard-toggle-state-thumb').length === 2 &&
-  !root.querySelector('.wizard-step-panel ha-icon.wizard-toggle-state');
+  root.querySelectorAll('.wizard-step-panel .wizard-toggle[role="switch"][aria-checked="true"] > .family-switch:last-child').length === 2 &&
+  root.querySelectorAll('.wizard-step-panel .wizard-toggle ha-icon').length === 2;
 console.log(`${timerExpandsInline && priceExpandsInline ? 'PASS' : 'FAIL'}: force-charge fields expand inside their option tiles`);
 console.log(`${forceNowUsesSwitches ? 'PASS' : 'FAIL'}: Force charge submenu uses switches instead of tick indicators`);
 if (!timerExpandsInline || !priceExpandsInline || !forceNowUsesSwitches) ok = false;
@@ -1013,7 +1013,9 @@ check('what this charge has taken and cost is the Charged figure of the tile, an
   !root.querySelector('.session-cost, .charger-totals button') && !/Session estimate|Last session/.test(root.querySelector('.ev-row')?.textContent || ''));
 check('charging history has one entry: the row under the tiles',
   root.querySelectorAll('[data-action="open-history"]').length === 1 && root.querySelector(historyLauncher)?.getAttribute('aria-haspopup') === 'dialog' &&
-  root.querySelector(`${historyLauncher} .launcher-title`)?.textContent === 'Charging history');
+  root.querySelector(historyLauncher)?.textContent.trim() === 'Charging history' &&
+  root.querySelector(`${historyLauncher} > .family-row-disc:first-child ha-icon`)?.getAttribute('icon') === 'mdi:history' &&
+  root.querySelector(`${historyLauncher} > ha-icon:last-child`)?.getAttribute('icon') === 'mdi:chevron-right');
 // The sample charge is of 24 Oct: history is read as on the next day, inside its 30-day totals.
 const clockBefore = Date.now;
 Date.now = () => Date.parse('2026-10-25T12:00:00Z');
@@ -1183,8 +1185,9 @@ const pendingPlanMain = pendingPlanToggle?.closest('.wizard-option')?.querySelec
 const idlePlanMain = root.querySelector('[data-action="choose-force-mode"][data-mode="schedule"]');
 check('the pending plan row stays fully opaque while the other row dims',
   pendingPlanMain?.disabled && pendingPlanMain.getAttribute('aria-busy') === 'true' &&
-  getComputedStyle(pendingPlanMain).opacity === '1' && getComputedStyle(pendingPlanToggle).opacity === '1' &&
-  idlePlanMain?.disabled && getComputedStyle(idlePlanMain).opacity === '0.55');
+  getComputedStyle(pendingPlanMain.querySelector('strong')).opacity === '1' && getComputedStyle(pendingPlanToggle).opacity === '1' &&
+  // The shared rows fade what is in them, so the tile stays opaque.
+  idlePlanMain?.disabled && getComputedStyle(idlePlanMain.querySelector('strong')).opacity === '0.45');
 hass.callService = workingCallService;
 while (queuedPlanCalls.length) queuedPlanCalls.shift()();
 await planTogglePending;
@@ -1413,7 +1416,7 @@ check('an unavailable charger uses the readable unavailable colour, not amber',
   /\.tone-unavailable \.charger-status \{ color: var\(--family-unavailable\); \}/.test(cardCss) &&
   !/var\(--status-(success|warn|alert)-color\)/.test(cardCss));
 check('the battery bar comes from the shared level meter, not card CSS',
-  !/\.battery-track|level-medium|level-low/.test(cardCss) && /\.battery-meter \{ margin-top: 18px; \}/.test(cardCss));
+  !/\.battery-track|level-medium|level-low/.test(cardCss) && /\.battery-meter \{ margin-top: 2px; \}/.test(cardCss));
 check('the outer card uses the family radius and divider border without a heavy shadow',
   /border-radius: var\(--family-radius\);\s*border: 1px solid var\(--divider-color/.test(cardCss) && !/0 10px 30px/.test(cardCss));
 const savedLocale = el._hass.locale;
@@ -1619,7 +1622,7 @@ const intelligentMain = root2.querySelector('[data-action="choose-force-mode"][d
 const intelligentToggle = root2.querySelector('[data-action="toggle-charging-plan"][data-mode="intelligent"]');
 check('the chooser adds a titled Intelligent charging tile with the brain icon and a plan switch',
   root2.querySelectorAll('[data-action="choose-force-mode"]').length === 3 &&
-  intelligentMain?.querySelector('.wizard-option-icon ha-icon')?.getAttribute('icon') === 'mdi:brain' &&
+  intelligentMain?.querySelector('.family-row-disc:first-child ha-icon')?.getAttribute('icon') === 'mdi:brain' &&
   intelligentMain?.textContent.includes('Intelligent charging') &&
   intelligentToggle?.getAttribute('role') === 'switch' && intelligentToggle?.getAttribute('aria-checked') === 'false' &&
   intelligentToggle?.getAttribute('aria-label') === 'Intelligent charging');
@@ -2546,7 +2549,7 @@ const detailNote3 = (id) => norm(root3.querySelector(`dialog .details-section[da
 const closeDialog3 = async () => { el3._closeActiveDialog(); await el3.updateComplete; await wait(); };
 check('with Intelligent charging enabled the card shows the plan chart above the charger tiles',
   !!svg3() && !root3.querySelector('.plan-timeline, .tl-canvas') &&
-  same([...root3.querySelector('.flow-stage').children].map((node) => node.className.split(' ')[0]), ['house-node', 'family-chart-frame', 'ev-row', 'plan-saving', 'advanced-settings']));
+  same([...root3.querySelector('.flow-stage').children].map((node) => node.className.split(' ')[0]), ['house-node', 'family-chart-frame', 'ev-row', 'plan-saving', 'family-row']));
 check('the chart frame has no title (like the price card) and its short legend names only what is drawn, the hatch included',
   !chart3()?.querySelector('.family-chart-title') && svg3()?.getAttribute('aria-label') === 'Charging plan' &&
   same(legend3(), ['Price', 'Guaranteed', 'Extra', 'No price yet']) &&
@@ -2600,6 +2603,10 @@ check('under the chart one line says what each car does at the selected time; th
   !!chart3()?.querySelector('.family-chart-periods') && !chart3().querySelector('.family-chart-readout .family-chart-readout-period') &&
   norm(chart3().querySelector('.family-chart-readout')?.textContent) === '9 Nov, 18:00 0.3100 €/kWh' &&
   [...chart3().children].map((node) => node.className.split(' ')[0]).join(',') === 'family-chart-head,family-chart-legend,family-chart-body,family-chart-periods');
+// The library keeps the height of that line; where no car charges the card says so in it (0.15.0).
+check('where no car charges the line under the chart says so instead of being an empty band',
+  norm(chart3().querySelector('.family-chart-periods')?.textContent) === (periodLine3().join(' · ') || 'No charging at this time') &&
+  chart3().querySelector('.family-chart-periods').hasAttribute('data-quiet') === !periodLine3().length);
 check('the chart is 150 px plus one row per car and the card size follows it',
   svg3()?.getAttribute('viewBox') === '0 0 360 200' && el3.getCardSize() === 19);
 const selectionGroups = [el3._chartGroup, document.createElement(tag)._chartGroup];
@@ -2608,7 +2615,7 @@ check('each card instance has its own chart selection group', selectionGroups[0]
 // the shared horizontal meter with the minimum marked), then short labelled facts.
 const meters3 = () => all3('.ev-node .battery-meter');
 const gauges = meters3();
-const heading3 = (key) => ['.charger-icon', '.charger-name', '.vehicle-name', '.charger-status', '.battery-value']
+const heading3 = (key) => ['.charger-icon.family-device-disc', '.charger-name', '.vehicle-name', '.charger-status', '.battery-value']
   .map((selector) => norm(root3.querySelector(`.ev-node.${key} .charger-heading ${selector}`)?.textContent));
 check('each connected car is the classic tile: icon, charger, vehicle, state and level, with the shared meter marking the minimum',
   gauges.length === 2 && gauges[0].classList.contains('family-level-meter') && gauges[0].getAttribute('aria-label') === 'Volvo XC40 battery' &&
@@ -2616,7 +2623,7 @@ check('each connected car is the classic tile: icon, charger, vehicle, state and
   same(heading3('smartevse_1'), ['', 'SmartEVSE 1', 'Volvo XC40', 'NextStarts 21:00', '53%']) &&
   heading3('smartevse_2')[3].startsWith('NextStarts ') && heading3('smartevse_2')[4] === '30%' &&
   all3('.ev-node .charger-heading .charger-icon ha-icon').every((icon) => icon.getAttribute('icon') === 'mdi:ev-station') &&
-  same([...root3.querySelector('.ev-node.smartevse_1').children].map((node) => node.className.split(' ')[0]), ['charger-heading', 'family-level-meter', 'plan-scale', 'charger-plan', 'charger-details']) &&
+  same([...root3.querySelector('.ev-node.smartevse_1').children].map((node) => node.className.split(' ')[0]), ['charger-heading', 'family-level-meter', 'plan-scale', 'charger-plan', 'charger-actions']) &&
   // 0.9.0: what happens next is the tile's status line.
   norm(root3.querySelector('.ev-node.smartevse_1 .charger-status')?.textContent) === 'NextStarts 21:00' &&
   !root3.querySelector('.pod-gauge, .pod-ring, .pod-unit, .pod-head, .session-cost, .plan-totals, .charger-totals button'));
@@ -2710,9 +2717,16 @@ check('the header is the title and a mode chip; the status sentence is hidden wh
   chip3().getAttribute('aria-describedby') === 'sdc-hero-description' && !!chip3().querySelector('#sdc-hero-description.family-visually-hidden') &&
   root3.querySelector('.status-copy')?.classList.contains('family-visually-hidden') && root3.querySelector('.status-copy').getAttribute('data-plain') === 'true' &&
   !root3.querySelector('.status-hero-wrap, .status-glow, .edit-plan, .overview-heading'));
-check('car tiles keep the "Charger details" row button under their facts',
-  all3('.ev-node > .charger-details[data-action="open-charger-details"]').length === 2 &&
-  all3('.ev-node > .charger-details').every((button) => /charger details$/.test(button.getAttribute('aria-label') || '') &&
+check('the header starts with the disc of the card, which is lit only while a car charges, and ends with the mode chip',
+  root3.querySelector('.overview-head.family-header')?.firstElementChild?.matches('.family-brand:not(.on)') &&
+  root3.querySelector('.family-brand ha-icon')?.getAttribute('icon') === 'mdi:ev-station' && root3.querySelector('.overview-head')?.lastElementChild === chip3() &&
+  !root3.querySelector('.ev-node .charger-icon.on'));
+check('the figures of a tile are telemetry cells: each has its icon before its label and its value',
+  all3('.ev-node .plan-stats > .family-telemetry-cell').length > 0 &&
+  all3('.ev-node .plan-stats > *').every((cell) => cell.matches('.family-telemetry-cell') && [...cell.children].map((node) => node.localName).join() === 'ha-icon,dt,dd'));
+check('car tiles keep the "Charger details" button under their facts, as a pill with its icon on the left',
+  all3('.ev-node > .charger-actions > .family-action.charger-details[data-action="open-charger-details"]').length === 2 &&
+  all3('.ev-node .charger-details').every((button) => button.firstElementChild.matches('ha-icon') && button.querySelectorAll('ha-icon').length === 1 && /charger details$/.test(button.getAttribute('aria-label') || '') &&
     button.getAttribute('aria-haspopup') === 'dialog' && norm(button.textContent) === 'Charger details'));
 const history3 = '.charging-history-launcher[data-action="open-history"]';
 check('history has one entry, the row under the tiles; the figures of a tile are not controls',
@@ -2722,7 +2736,7 @@ check('history has one entry, the row under the tiles; the figures of a tile are
 const saving3 = () => norm(root3.querySelector('.plan-saving')?.textContent);
 check('a line under the tiles says what both cars save together and compared with what; the history row is its title only',
   saving3() === 'Both cars Saves ≈ €1.34 vs charging at plug\u2011in' && !!root3.querySelector('.ev-row + .plan-saving') && !root3.querySelector(`${history3} .plan-saving`) &&
-  norm(root3.querySelector(`${history3} .launcher-title`)?.textContent) === 'Charging history' && !root3.querySelector('.plan-totals'));
+  norm(root3.querySelector(history3)?.textContent) === 'Charging history' && !root3.querySelector('.plan-totals'));
 check('the hero is one plain sentence with the ready-by time and the extra charging under it',
   title3() === 'Next charge at 21:00' && support3() === `Ready by ${t7} · then extra while cheap` &&
   !root3.querySelector('[data-plan-group="intelligent"] .status-pill') &&
@@ -2736,7 +2750,7 @@ await push3();
 check('a state change replaces the tiles but keeps the chart and the stage in place',
   root3.querySelector('.flow-stage') === stage3 && svg3() === chartNode && gauges[0] !== root3.querySelector('.ev-node .battery-meter') &&
   norm(root3.querySelector('.ev-node .battery-value')?.textContent) === '54%' && !el3._flow.current &&
-  same([...stage3.children].map((node) => node.className.split(' ')[0]), ['house-node', 'family-chart-frame', 'ev-row', 'plan-saving', 'advanced-settings']));
+  same([...stage3.children].map((node) => node.className.split(' ')[0]), ['house-node', 'family-chart-frame', 'ev-row', 'plan-saving', 'family-row']));
 iAttrs.smartevse_1_battery = '53';
 // Different ready-by times are named per car; a deadline outside the window has no marker.
 iAttrs.intelligent.chargers.smartevse_2.deadline = '2026-11-10T05:00:00+00:00';
@@ -2961,7 +2975,7 @@ await closeDialog3();
 check('the history row opens history, and closing returns focus to it',
   historyFromRow && !root3.querySelector('dialog') && root3.activeElement === root3.querySelector(history3));
 // Charger details: everything about one charger in short titled sections.
-await click3('.ev-node.smartevse_1 > .charger-details');
+await click3('.ev-node.smartevse_1 > .charger-actions > .charger-details');
 check('charger details read as titled sections: Car, Plan, This charge, Charger, What the planner uses',
   root3.querySelector('dialog')?.getAttribute('aria-label') === 'SmartEVSE 1' && same(sections3(), ['car', 'plan', 'charge', 'charger', 'planner']) &&
   same(all3('dialog .details-section .intelligent-section-title').map((node) => norm(node.textContent)), ['Car', 'Plan', 'This charge', 'Charger', 'What the planner uses']) &&
@@ -2979,8 +2993,8 @@ check('details · Charger keeps state, mode, the current offered and the current
 check('details · What the planner uses: energy per percent with its source, charging power and how far the estimates are refined',
   same(detail3('planner'), [['Energy per percent', '0.71 kWh · learned'], ['Charging power', '10.9 kW'], ['Estimates', 'Learned from 12 charges']]));
 await closeDialog3();
-check('closing the details returns focus to the "Charger details" button', root3.activeElement === root3.querySelector('.ev-node.smartevse_1 > .charger-details'));
-await click3('.ev-node.smartevse_2 > .charger-details');
+check('closing the details returns focus to the "Charger details" button', root3.activeElement === root3.querySelector('.ev-node.smartevse_1 > .charger-actions > .charger-details'));
+await click3('.ev-node.smartevse_2 > .charger-actions > .charger-details');
 check('details of the second car: extra blocks read "Extra", a capacity-based estimate says so and is not a gate',
   same(detail3('plan'), [['Guaranteed', `80% by ${t7}`], ['Extra', `to ≈ 96% by ${t7}`],
     [`${planTime('2026-11-10T02:00:00+00:00')}–${el3._formatClock('04:00')}`, 'Guaranteed'], [`${planTime('2026-11-10T04:00:00+00:00')}–${el3._formatClock('04:30')}`, 'Extra']]) &&
@@ -3029,7 +3043,7 @@ delete iAttrs.intelligent.chargers.smartevse_2;
 iAttrs.charging_costs.chargers.smartevse_2.session = { ...session11, status: 'finished' };
 await push3();
 check('0.11.0: a charger without a car has the way to its details, which say so and show its last charge',
-  !!root3.querySelector('.ev-node.smartevse_2.compact > button.charger-details[data-action="open-charger-details"]') &&
+  !!root3.querySelector('.ev-node.smartevse_2.compact > .charger-actions > button.charger-details[data-action="open-charger-details"]') &&
   root3.querySelector('dialog')?.getAttribute('aria-label') === 'SmartEVSE 2' && same(sections3(), ['car', 'plan', 'charge', 'charger']) &&
   detailNote3('car') === 'No vehicle connected' && detailNote3('plan') === 'No charging planned' &&
   norm(root3.querySelector('dialog .details-section[data-section="charge"] .intelligent-section-title')?.textContent) === 'Last charge' &&
@@ -3040,7 +3054,7 @@ check('0.11.0: a charger without a car has the way to its details, which say so 
 iAttrs.smartevse_2_available = false;
 await push3();
 check('0.11.0: details of a charger that cannot be read stay reachable and say so in every section',
-  !!root3.querySelector('.ev-node.smartevse_2 > button.charger-details') && detailNote3('car') === 'Unknown while the charger cannot be read' &&
+  !!root3.querySelector('.ev-node.smartevse_2 > .charger-actions > button.charger-details') && detailNote3('car') === 'Unknown while the charger cannot be read' &&
   detailNote3('plan') === 'Not planned while the charger cannot be read' && detailNote3('charger') === 'Status cannot be read. Check the charger connection.' &&
   detail3('charger').length === 4 && detail3('charger').every((row) => row[1] === 'Unavailable'));
 delete iAttrs.smartevse_2_available;
@@ -3049,19 +3063,19 @@ iAttrs.smartevse_2_plug_state = 'Connected';
 // Integration 0.0.19.0: the owner skips one car until it is unplugged; the other car keeps the plan.
 iAttrs.intelligent = payload11();
 await push3();
-const skip3 = (key) => root3.querySelector(`.ev-node.${key} > button.charger-skip[data-action="toggle-skip"]`);
+const skip3 = (key) => root3.querySelector(`.ev-node.${key} > .charger-actions > button.charger-skip[data-action="toggle-skip"]`);
 check('0.12.0: without the skip switch (an integration before 0.0.19.0) a tile has no skip button',
   !root3.querySelector('.charger-skip'));
 iAttrs.intelligent.entities = { ...(iAttrs.intelligent.entities || {}), skip_charging: { smartevse_1: 'switch.skip1', smartevse_2: 'switch.skip2' } };
 iStates['switch.skip1'] = { entity_id: 'switch.skip1', state: 'off', attributes: {} };
 iStates['switch.skip2'] = { entity_id: 'switch.skip2', state: 'off', attributes: {} };
 await push3();
-check('0.12.0: every tile with a car has "Skip this charge", right above Charger details',
+check('0.12.0: every tile with a car has "Skip this charge", right before Charger details',
   norm(skip3('smartevse_1')?.textContent) === 'Skip this charge' && norm(skip3('smartevse_2')?.textContent) === 'Skip this charge' &&
   !!skip3('smartevse_1')?.nextElementSibling?.matches('button.charger-details[data-action="open-charger-details"]') &&
   skip3('smartevse_1')?.getAttribute('aria-label') === 'Skip charging Volvo XC40' && skip3('smartevse_1')?.getAttribute('type') === 'button');
 iCalls.length = 0;
-await click3('.ev-node.smartevse_2 > button.charger-skip');
+await click3('.ev-node.smartevse_2 > .charger-actions > button.charger-skip');
 const skipCall = iCalls.at(-1);
 // The integration answers with the car left out of the plan.
 Object.assign(iAttrs.intelligent.chargers.smartevse_2, { status: 'excluded', skipped: true, blocks: [], next_start: null, planned_kwh: null,
@@ -3075,16 +3089,16 @@ check('0.12.0: skipping turns the switch on; the tile says so and offers to char
   !note3('smartevse_2') && !root3.querySelector('.ev-node.smartevse_2 .plan-row[data-row="planned"]') &&
   // The other car keeps its plan; with one car in it there is no line for both.
   !!root3.querySelector('.ev-node.smartevse_1 .plan-row[data-row="planned"]') && !root3.querySelector('.plan-saving'));
-await click3('.ev-node.smartevse_2 > button.charger-details');
+await click3('.ev-node.smartevse_2 > .charger-actions > button.charger-details');
 check('0.12.0: the details of a skipped car say so in its plan', detailNote3('plan') === 'Skipped until unplugged');
 await closeDialog3();
 iCalls.length = 0;
-await click3('.ev-node.smartevse_2 > button.charger-skip');
+await click3('.ev-node.smartevse_2 > .charger-actions > button.charger-skip');
 check('0.12.0: "Charge this car" turns the skip off',
   iCalls.at(-1)?.[1] === 'turn_off' && iCalls.at(-1)?.[2]?.entity_id === 'switch.skip2' && iStates['switch.skip2'].state === 'off');
 // A write that fails is said on the tile, and the button is usable again.
 iService = () => Promise.reject(new Error('SmartEVSE 2 has no vehicle connected to skip'));
-await click3('.ev-node.smartevse_2 > button.charger-skip');
+await click3('.ev-node.smartevse_2 > .charger-actions > button.charger-skip');
 check('0.12.0: a skip that fails says why on that tile',
   norm(root3.querySelector('.ev-node.smartevse_2 .family-notice')?.textContent) === 'SmartEVSE 2 has no vehicle connected to skip' &&
   !skip3('smartevse_2')?.disabled && !root3.querySelector('.ev-node.smartevse_1 .family-notice'));
@@ -3127,7 +3141,7 @@ const compare11 = (saving) => {
 check('0.11.0: history compares a charge from one cent, like the tile of its car; under half a cent it is the same cost',
   same(compare11(0.07), ['saved', '€0.07']) && same(compare11(-0.07), ['more', '€0.07']) && same(compare11(0.002), ['same', '']));
 Object.assign(small11, small11Before);
-await click3('.ev-node.smartevse_1 > .charger-details');
+await click3('.ev-node.smartevse_1 > .charger-actions > .charger-details');
 const estimates11 = detail3('planner').find((row) => row[0] === 'Estimates')?.[1];
 await closeDialog3();
 el3._openForceWizard(); await el3.updateComplete;
@@ -3540,13 +3554,13 @@ iAttrs.intelligent.chargers.smartevse_1.status = 'planned';
 iAttrs.charging_costs.chargers.smartevse_1.session.started_at = evil;
 await push3();
 const chargedFigure = norm(root3.querySelector('.ev-node.smartevse_1 .plan-row[data-row="charged"] dd')?.textContent);
-await click3('.ev-node.smartevse_1 > .charger-details');
+await click3('.ev-node.smartevse_1 > .charger-actions > .charger-details');
 const dialog3 = root3.querySelector('dialog');
 check('markup in names, states and times stays text in the charger details and the Charged figure',
   !!dialog3 && !dialog3.querySelector('img') && ![...dialog3.querySelectorAll('*')].some((node) => node.hasAttribute('onerror') || node.hasAttribute('src')) &&
   same(detail3('car')[0], ['Vehicle', evilName]) && same(detail3('charge'), [CH3]) &&
   chargedFigure === CH3[1] && same(sections3(), ['car', 'plan', 'charge', 'charger', 'planner']));
-await click3('.ev-node.smartevse_2 > .charger-details');
+await click3('.ev-node.smartevse_2 > .charger-actions > .charger-details');
 await closeDialog3();
 iAttrs.charging_costs.chargers.smartevse_1.session.started_at = '2026-11-08T21:00:00Z';
 Object.assign(iAttrs, { smartevse_1_connected_ev: evilBefore.name, smartevse_2_error: 'None', smartevse_2_state: evilBefore.state,
@@ -3565,9 +3579,10 @@ check('two tiles sit side by side on a wide card and stack on a phone, and tile 
 check('plan rows keep their label on one line and the hand-drawn timeline styles are gone',
   /\.plan-row dt\s*\{[^}]*white-space:\s*nowrap/.test(css3) && /\.plan-row dd\s*\{[^}]*overflow-wrap:\s*break-word/.test(css3) &&
   !/\.tl-|\.plan-timeline|\.plan-legend|\.pod-ring|\.pod-gauge|\.plan-totals/.test(css3) &&
-  /\.plan-rows\s*\{[^}]*grid-template-columns:\s*repeat\(2,/.test(css3) &&
+  // The columns of the facts are the shared telemetry grid; a narrow tile has one reading to a row.
+  all3('dl.plan-stats, dl.plan-rows').every((list) => list.matches('.family-telemetry.icons') && /--family-telemetry-columns:[123]\b/.test(list.getAttribute('style'))) &&
   /container:\s*charger-facts\s*\/\s*inline-size/.test(ruleOf('.charger-plan')) &&
-  /@container charger-facts \(max-width: 250px\)\s*\{\s*\.plan-rows\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/.test(css3));
+  /@container charger-facts \(max-width: 290px\)\s*\{\s*\.family-telemetry\.icons:is\(\.plan-stats, \.plan-rows, \.history-totals\)\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/.test(css3));
 const elementCss = (customElements.get(tag).elementStyles || []).map((sheet) => sheet.cssText || '').join('\n');
 check('the element carries the shared chart styles', /\.family-chart-frame\s*\{/.test(elementCss) && /\.family-chart-period\[data-tone="extra"\]/.test(elementCss));
 // Without Intelligent charging there is no plan to draw: tiles only (with and without slots).
