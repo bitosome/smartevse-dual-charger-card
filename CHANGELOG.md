@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.15.0 — unreleased
+
+The owner asked for one look in every card: the icon in a round disc on the left, then the name and its value. Needs the next major release of `@bitosome/ha-card-ui` (the pin moves when that is out).
+
+**The card**
+
+- The header starts with the disc of the card. It lights up in the colour of the charger's LEDs while a car charges. The charging mode stays at the end.
+- Each charger tile starts with a round disc, lit while that charger charges, green when the session is complete, red on a fault. The small dot before the status is gone: the disc shows it.
+- **Charged**, **Planned** and **Saves** each have their icon on the left and a faint face of their own, like the small readings of the weather tile. A figure that is alone takes one line.
+- **Skip this charge** and **Charger details** are two buttons side by side with the icon on the left. They were two full-width rows with the icon on the right. One alone takes half the width.
+- A charger without a car is one row: disc, name, state and **Details**. There is no empty band under it.
+- **Both cars** and **Charging history** have a disc on the left too.
+- The line under the chart reads "No charging at this time" where no car charges. It was an empty band.
+- The notes and limits of the mode sit right under the header, without a panel around them.
+
+**The dialogs**
+
+- The plan, schedule, force charge and settings pages use the shared rows: disc on the left, chevron or switch at the end. Each car on the Intelligent page has a disc before its name.
+- The 30-day totals of the history look like the figures of a tile, and at 320 px the hours of a period no longer run into its kWh.
+
+**Tests**
+
+- New layout checks in both themes at 320, 360, 374, 390 and 500 px: discs on the left, no icon on the right but a chevron, buttons side by side and at most half as wide as their tile, no empty band in a tile or under the chart, and the rows of five dialog pages.
+
 ## 0.14.0 — 2026-12-30
 
 - Space Hub look: charger tiles, the saving of both cars and Charging history use the family tile face, 16px corners and 8px gaps.
