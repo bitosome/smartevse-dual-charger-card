@@ -7,22 +7,30 @@ The owner asked for one look in every card: the icon in a round disc on the left
 **The card**
 
 - The header starts with the disc of the card. It lights up in the colour of the charger's LEDs while a car charges. The charging mode stays at the end.
-- Each charger tile starts with a round disc, lit while that charger charges, green when the session is complete, red on a fault. The small dot before the status is gone: the disc shows it.
+- Each charger tile starts with a round disc, large when a car is connected. It is lit while that charger charges, green when the session is complete, red on a fault. The small dot before the status is gone: the disc shows it.
+- A tile gets a brighter face while its car charges. A car that only waits keeps its glow and the resting face.
+- The battery level is the large value of its tile, as in the other cards.
 - **Charged**, **Planned** and **Saves** each have their icon on the left and a faint face of their own, like the small readings of the weather tile. A figure that is alone takes one line.
 - **Skip this charge** and **Charger details** are two buttons side by side with the icon on the left. They were two full-width rows with the icon on the right. One alone takes half the width.
 - A charger without a car is one row: disc, name, state and **Details**. There is no empty band under it.
-- **Both cars** and **Charging history** have a disc on the left too.
+- **Both cars save** and **Charging history** are two tiles side by side. Without a saving of both cars the history is one full row.
 - The line under the chart reads "No charging at this time" where no car charges. It was an empty band.
-- The notes and limits of the mode sit right under the header, without a panel around them.
+- The notes and limits of the mode sit right under the header, without a panel around them. A plan that waits behind Force charge is named there; it only said "Resumes after Force charge".
 
 **The dialogs**
 
-- The plan, schedule, force charge and settings pages use the shared rows: disc on the left, chevron or switch at the end. Each car on the Intelligent page has a disc before its name.
-- The 30-day totals of the history look like the figures of a tile, and at 320 px the hours of a period no longer run into its kWh.
+- All pages use the shared rows, groups, fields and notes: disc on the left, one right edge, 8 px between tiles.
+- Charging plan: the switch is at the end of each row. The chevron follows the name of the plan, so the words open its page and the switch turns it on.
+- Charge policy: the chosen line is tinted and outlined. The check at its right is gone.
+- Schedule and Force charge: what a switch reveals is inside its own tile, and the unit is inside its field.
+- Intelligent charging: the planned hours, the cars with their totals, and each car's settings are groups.
+- Charging history: the 30-day totals are three tiles, the choice of car is the shared control with arrow keys, and each charge is a group. Units read "kWh" and "€/kWh", not in capitals. At 320 px the hours of a period no longer run into its kWh.
+- Charger details: each section is a group of facts.
 
 **Tests**
 
-- New layout checks in both themes at 320, 360, 374, 390 and 500 px: discs on the left, no icon on the right but a chevron, buttons side by side and at most half as wide as their tile, no empty band in a tile or under the chart, and the rows of five dialog pages.
+- New layout checks in both themes at 320, 360, 374, 390 and 500 px: discs on the left, no icon on the right but a chevron, buttons side by side and at most half as wide as their tile, the bright face only while charging, and no empty band in a tile or under the chart.
+- Nine dialog pages at 320, 374 and 500 px: one right edge, 8 px between tiles, controls of 44 px, the shared fields, nothing cut. The history also with amounts of three digits.
 
 ## 0.14.0 — 2026-12-30
 

@@ -12,7 +12,7 @@ This repository contains only the frontend card and local preview assets.
 - Outside the normal Intelligent case the status sentence is the line under the title (0.10.0: "Waiting for a vehicle"). The enabled Schedule/Force plans and their active timer/price constraints are shown under the header when there are any. Enabled plan names use accented pills with on-switch icons, alongside quieter timer/price/time pills. The icon describes the plan setting even while charging waits for time or price. Force appears first while overriding the standing schedule.
 - **No prices (0.10.3, integration 0.0.17.0).** When no hour has a known price, Intelligent charging follows "Charge with schedule": the card shows the notice "No prices · charging follows Charge with schedule" and the schedule's status, and nothing planned (no periods in the chart, no plan rows or saving on the tiles).
 - One layout. With **Intelligent charging** enabled the plan chart sits above the charger tiles; without it the card is the same tiles without the chart.
-- One tile per charger: a round disc on the left (lit while it charges, green when the session is complete, red on a fault), charger, vehicle, status and battery percentage, the shared battery meter, then short labelled facts, each with its icon on the left. **Charged** (what this charge has taken and cost since plug-in) is shown for every connected car in every mode. History opens from the one row under the tiles. A charger without a car is one row with its name, its state and **Details** (0.11.0, 0.15.0); past charges are in history. Unavailable and faulted chargers are identified explicitly.
+- One tile per charger: a round disc on the left (lit while it charges, green when the session is complete, red on a fault), charger, vehicle, status and battery percentage. While it charges the whole face is brighter; a car that only waits has its glow and the resting face (0.15.0). Then the shared battery meter, then short labelled facts, each with its icon on the left. **Charged** (what this charge has taken and cost since plug-in) is shown for every connected car in every mode. History opens from the one tile under them. A charger without a car is one row with its name, its state and **Details** (0.11.0, 0.15.0); past charges are in history. Unavailable and faulted chargers are identified explicitly.
 - **Skip this charge** (0.12.0, integration 0.0.19.0) is on every tile with a car, beside Charger details. It keeps that car from charging in every mode until it is unplugged: the tile reads "Skipped until unplugged", its plan is gone, and Intelligent charging works out the plan, the totals and the saving again for the other car alone. **Charge this car** in the same place undoes it. With every car skipped the header reads "Charging skipped". An integration older than 0.0.19.0 has no skip switch, and the button is not shown.
 - **Charger details** opens a dialog with everything about one charger in short sections: the car, its plan, this charge, the charger (State, Mode, Current offered, Current limit) and what the planner uses. It opens for every charger in every state (0.11.0). Offered current is the charger pilot setting, not measured current or power consumption.
 - Space Hub shared surfaces, radii, theme colors and underglow helpers. Glow colors and effects follow the controller's physical WLED configuration.
@@ -96,12 +96,13 @@ The card also expects the related control entities configured in `card_flow.yaml
 ## Interaction Model
 
 - Tap the mode chip in the header to configure charging. Available plans remain configurable when off; only enabled plans appear on the dashboard.
-- Use each plan's main-menu switch to enable or stop it. Open its row to change saved options. Numeric edits save on change/Enter, not every keystroke.
+- Use each plan's switch at the end of its row to enable or stop it. Tap its words (the chevron follows the name) to open its page and change saved options. Numeric edits save on change/Enter, not every keystroke.
 - Scheduled charging supports an optional acceptable-price limit. Both time and price conditions must then be satisfied.
 - Force charge supports unrestricted charging, timer only, price only, or timer plus price. It overrides the standing schedule without disabling it; Schedule resumes when Force ends.
 - Integration `0.0.8.6` or newer supports independent Schedule and Force price options. Legacy integrations retain their shared-price behavior.
 - The schedule row opens Home Assistant's native schedule dialog, closing the card's own dialog first.
 - **Settings** in the plan editor opens the configured charge-policy and duty-cycle controls. Policy labels use fixed SmartEVSE numbers.
+- While Force charge or Intelligent charging overrides another plan, the plan that waits is named under the header with the reason ("Resumes after Force charge", "Intelligent charging has priority").
 - The rotation countdown appears only when two eligible cars are connected and the selected priority policy rotates them. Enabled Force timers show their remaining time.
 - Enabled price constraints turn green when the current price meets the limit. In a combined timer/price plan, the timer is muted while price blocks charging.
 - Disconnected chargers show no stale current, mode or battery. Unavailable hardware cannot be mistaken for an unplugged car; faults remain visible even when disconnected.
@@ -145,7 +146,7 @@ Rules when implementing or changing UI (these mirror `space-hub-card`, so every 
 2. **Reuse Home Assistant primitives** (`ha-card`, `ha-icon`) rather than reimplementing them.
 3. **Glow layers render below tile surfaces**: each tile's glow (`.glow-under`) uses `z-index: 0` and the tile surface uses `z-index: 1`, with the tile group container (e.g. `.controls`, `.ev-row`) as a **single stacking context** so a glow never paints over a neighbouring tile. Individual tile wrappers must not create their own stacking context.
 4. **Use the semantic status palette** (`--status-*`) for state colors.
-5. **One tile shape** (0.15.0): the icon in a round disc on the left, then the name and its value. No icon on the right except the chevron of a row that opens a page. Small readings use the telemetry cells, actions on a tile are pills with the icon on the left, and dialog rows start with their disc. The card renders HTML strings, so `src/markup.ts` writes the markup and class names of the library's templates; the look itself comes from the library's styles.
+5. **One tile shape** (0.15.0): the icon in a round disc on the left, then the name and its value. No icon on the right except the chevron of a row that opens a page. Small readings use the telemetry cells, actions on a tile are pills with the icon on the left, and dialog rows start with their disc. In a dialog everything stands on group faces with one right edge 12 px from the end: facts, fields, the switch or the chevron, with notes under the group. One choice out of a few is the segmented control, one out of a list a tinted and outlined row. The card renders HTML strings, so `src/markup.ts` writes the markup and class names of the library's templates; the look itself comes from the library's styles.
 
 SmartEVSE WLED visuals are the deliberate exception: its glow colors,
 effect state, speed, and intensity come from the controller entity's live
@@ -262,15 +263,15 @@ and its price.
   its words (0.11.0): a plan that still charges **Saves**, a finished one **Saved**, a plan
   dearer than the comparison **Costs more** / **Cost more**, from one cent in both
   directions, on the tile, in the charger details, on the Intelligent page and in history
-  (where under half a cent reads "Same cost"). With two cars planned a line under the
-  tiles gives the sum: "Both cars · Saves ≈ €1.34 vs Charge with schedule". History rows
+  (where under half a cent reads "Same cost"). With two cars planned a tile under the
+  chargers, beside Charging history, gives the sum: "Both cars save ≈ €1.34 vs schedule". History rows
   ("Charge with schedule would have cost ≈ €5.53", then "Saved ≈ €1.25" or "Cost more
   ≈ €0.40"), the Intelligent page totals and the charger details use the same names. The
-  figures of a tile have room for a short name only: "vs schedule", "vs plug‑in". Each
+  tiles have room for a short name only: "vs schedule", "vs plug‑in". Each
   recorded session carries its own comparison.
 - **Charger details.** One dialog per charger, in short titled sections of label and value:
   **Car** (vehicle, battery level, "At least", car limit, ready by), **Plan** (Guaranteed,
-  Extra and each planned block as "21:00–22:00 · Guaranteed" or "… · Extra", or the note
+  Extra and each planned block with its hours and "Guaranteed" or "Extra", or the note
   when the car has no plan), **This charge** (Charged and since when, Planned, and the
   saving with its comparison), **Charger** (State, Mode, Current offered, Current limit,
   and the error when there is one) and **What the planner uses** (energy per percent and
@@ -331,7 +332,7 @@ exactly as before. A price chart on the Intelligent page follows in 0.3.1.
 ### Session costs
 
 With SmartEVSE Dual Charger integration 0.0.8.7+, each charger tile shows what its
-charge has taken and cost in the **Charged** figure. Tap the **Charging history** row below the charger tiles to open history: it is the one way in (0.9.0). History is one list for both chargers, newest first, with the totals of the last 30 days (energy, cost with the average price per kWh, number of charges) and one selector with a segment per car.
+charge has taken and cost in the **Charged** figure. Tap **Charging history** below the charger tiles to open history: it is the one way in (0.9.0). History is one list for both chargers, newest first, with the totals of the last 30 days as three tiles (energy, cost with the average price per kWh, number of charges) and one choice of car, which the arrow keys move too.
 
 Each charge (0.10.0) shows its car, day and charger, a badge with the outcome ("Saved ≈ €1.25", "≈ €0.18 more", "Not compared") and a table:
 

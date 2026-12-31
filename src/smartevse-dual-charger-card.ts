@@ -2,7 +2,7 @@ import { LitElement, html, nothing } from "lit";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import { CARD_CSS } from "./styles/card";
 import {
-  familyStyles, headerStyles, telemetryStyles, dialogStyles, componentStyles, tileStyles, controlStyles, glowStyles, FamilyFlowController, renderFamilyDialog, showEntityMoreInfo,
+  familyStyles, headerStyles, telemetryStyles, dialogStyles, componentStyles, tileStyles, controlStyles, fieldStyles, glowStyles, FamilyFlowController, renderFamilyDialog, showEntityMoreInfo,
   UI_ICONS, TONE_ICONS, pendingIndicator, formatHassNumber, formatHassCurrency, formatHassTime, formatHassDate, formatHassDateTime,
   formatHassDuration, hassTimeZone, UNAVAILABLE_TEXT, levelMeterMarkup, batteryTone, type Tone,
   FamilyChartController, chartFrame, chartLegend, chartStyles, chartTotalHeight, stepDecimals,
@@ -13,7 +13,10 @@ import {
 } from "@bitosome/ha-card-ui";
 import { buildGlow, type PulseColors } from "./shared/glow";
 import { ChargeHistory, chargedIntervals, joinIntervals, withLiveState } from "./charge-history";
-import { PENDING_INDICATOR, SWITCH, actionPill, escapeHtml, iconMarkup, navigationRow, rowDisc, switchRow, telemetryList, tileDisc } from "./markup";
+import {
+  PENDING_INDICATOR, SWITCH, actionPill, escapeHtml, factList, group, hint, iconMarkup, identityRow, metricTile, navigationRow, navigationTile, rowDisc,
+  segmentedControl, segmentedKeydown, stateChip, switchSection, telemetryList, tileDisc, type Fact,
+} from "./markup";
 
 const CARD_VERSION = "0.15.0";
 
@@ -68,6 +71,7 @@ const SKIPPED_TEXT = "Skipped until unplugged";
 const SKIP_ICON = "mdi:skip-next-circle-outline";
 const RESUME_ICON = "mdi:play-circle-outline";
 const CHARGER_ICON = "mdi:ev-station";
+const CAR_ICON = "mdi:car-electric";
 const PRICE_ICON = "mdi:currency-eur";
 const SAVING_ICON = "mdi:piggy-bank-outline";
 // The figures and facts of a charger tile: each with its icon on the left, by row id.
@@ -309,7 +313,7 @@ class SmartEVSEFlowCard extends LitElement {
     if (this._fieldDeferred.size) setTimeout(() => this._flushDeferredCommits(), 0);
   };
 
-  static styles = [familyStyles, headerStyles, telemetryStyles, dialogStyles, componentStyles, tileStyles, controlStyles, glowStyles, chartStyles];
+  static styles = [familyStyles, headerStyles, telemetryStyles, dialogStyles, componentStyles, tileStyles, controlStyles, fieldStyles, glowStyles, chartStyles];
 
   static getStubConfig() {
     return {
@@ -818,7 +822,7 @@ class SmartEVSEFlowCard extends LitElement {
   // value wraps at a separator and not inside a figure.
   _wrapGlue(value) {
     return this._safe(value).replace(/\b(saves|saved|to) ≈/g, "$1&nbsp;≈").replaceAll("≈ ", "≈&nbsp;")
-      .replaceAll(" · ", `<span class="sep"> · </span>`);
+      .replaceAll(" · ", `<span class="sep">&nbsp;· </span>`);
   }
 
   // The hero while Intelligent charging governs: one plain sentence and one supporting line.
@@ -1158,9 +1162,9 @@ class SmartEVSEFlowCard extends LitElement {
       legend: chartLegend(series, { periods: data.legend, bands: data.bandLegend }) });
   }
 
-  // What the plans of both cars save together, and compared with what: a line of its own under
-  // the tiles (0.11.0; it was the second line of the history row, where it read as history).
-  // With one car in the plan its tile already says it, so the line is left out.
+  // What the plans of both cars save together, and compared with what: a tile of its own under
+  // the chargers (0.11.0; it was the second line of the history row, where it read as history).
+  // With one car in the plan its tile already says it, so this one is left out.
   _planSaving(ev1, ev2, now = Date.now()) {
     const payload = this._isIntelligentPlanActive() ? this._intelligent() : null;
     if (!payload || this._planPaused()) return "";
@@ -1176,10 +1180,8 @@ class SmartEVSEFlowCard extends LitElement {
     const planned = counted.some((ev) => this._blocks(chargers[ev.key]).some((block) => block.end > now));
     const saving = this._savingParts(totals.saving, payload.currency, !planned);
     if (!saving) return "";
-    const baseline = baselineName(payload.baseline_kind);
-    return `<div class="plan-saving family-device-face"${saving.tone ? ` data-tone="${saving.tone}"` : ""}><div class="family-device-tile reading"><div class="family-device-layout">${
-      tileDisc({ icon: SAVING_ICON, tone: saving.tone as Tone | undefined })}<span class="family-device-text"><span class="family-device-name">Both cars</span> <span class="family-device-value plan-saving-value"><b>${
-      this._wrapGlue(`${saving.label} ≈ ${saving.amount}`)}</b> <small>${this._safe(`${saving.more ? "than" : "vs"} ${baseline}`)}</small></span></span></div></div></div>`;
+    return metricTile({ label: `Both cars ${saving.more ? "cost more" : planned ? "save" : "saved"}`, icon: SAVING_ICON, tone: saving.tone as Tone | undefined, className: "plan-saving",
+      value: `≈ ${this._safe(saving.amount)}`, note: `${saving.more ? "than" : "vs"} ${baselineShort(payload.baseline_kind)}`, attributes: { "data-tone": saving.tone } });
   }
 
   _loadPlanPreferences() {
@@ -1770,7 +1772,7 @@ class SmartEVSEFlowCard extends LitElement {
   }
 
   _durationMinutesFromInput(input) {
-    const container = input?.closest?.(".wizard-duration-inputs");
+    const container = input?.closest?.(".wizard-duration-field");
     const hoursInput = container?.querySelector?.('[data-duration-part="hours"]');
     const minutesInput = container?.querySelector?.('[data-duration-part="minutes"]');
     const hours = Number.parseInt(hoursInput?.value ?? "", 10);
@@ -2439,23 +2441,8 @@ class SmartEVSEFlowCard extends LitElement {
   }
 
   _settingsControls({ policy, dutyCycleMinutes }) {
-    return `
-      <div class="controls home-controls setting-controls">
-        ${this._settingTile({
-          entityId: this._config.charge_policy_entity,
-          icon: "mdi:source-fork",
-          label: "Charge policy",
-          value: policy,
-          presentation: "submenu",
-        })}
-        ${this._settingTile({
-          entityId: this._config.duty_cycle_entity,
-          icon: "mdi:swap-horizontal-bold",
-          label: "Duty cycle",
-          value: this._formatMinutes(dutyCycleMinutes),
-        })}
-      </div>
-    `;
+    return `${this._settingTile({ entityId: this._config.charge_policy_entity, icon: "mdi:source-fork", label: "Charge policy", value: policy, presentation: "submenu" })}
+      ${this._settingTile({ entityId: this._config.duty_cycle_entity, icon: "mdi:swap-horizontal-bold", label: "Duty cycle", value: this._formatMinutes(dutyCycleMinutes) })}`;
   }
 
   _settingsModal(settingsControls) {
@@ -2475,6 +2462,19 @@ class SmartEVSEFlowCard extends LitElement {
     `;
   }
 
+  // A field with its unit inside the end of the box, so every field of a page has the same edges.
+  _fieldWithUnit(input: string, unit: string) {
+    return unit ? `<span class="field-with-unit" style="--unit-length:${unit.length}">${input}<span class="field-unit">${this._safe(unit)}</span></span>` : input;
+  }
+
+  _fieldLabel(label: string, note = "") {
+    return `<span class="wizard-field-label">${this._safe(label)}${note}</span>`;
+  }
+
+  _savingNote(pending: boolean) {
+    return pending ? `<span class="control-pending">${PENDING_INDICATOR}Saving…</span>` : "";
+  }
+
   _forceWizardNumberField(entityId, label) {
     const meta = this._editorMeta(entityId);
     if (!meta.supported || meta.kind !== "number") {
@@ -2485,11 +2485,10 @@ class SmartEVSEFlowCard extends LitElement {
     const max = meta.max !== null ? `max="${this._safe(meta.max)}"` : "";
     const step = meta.step !== null ? `step="${this._safe(meta.step)}"` : "";
     return `
-      <label class="wizard-field" ${pending ? `aria-busy="true"` : ""}>
-        <span class="wizard-field-label">${this._safe(label)}${pending ? `<span class="control-pending">${PENDING_INDICATOR}Saving…</span>` : ""}</span>
-        <span class="wizard-input-wrap">
-          <input
-            class="setting-input force-input"
+      <label class="family-field wizard-field" ${pending ? `aria-busy="true"` : ""}>
+        ${this._fieldLabel(label, this._savingNote(pending))}
+        ${this._fieldWithUnit(`<input
+            class="family-input setting-input force-input"
             data-entity="${this._safe(entityId)}"
             type="number"
             inputmode="decimal"
@@ -2497,9 +2496,7 @@ class SmartEVSEFlowCard extends LitElement {
             ${min}
             ${max}
             ${step}
-          />
-          ${meta.unit ? `<span class="wizard-input-unit">${this._safe(meta.unit)}</span>` : ""}
-        </span>
+          />`, meta.unit)}
       </label>
     `;
   }
@@ -2518,44 +2515,24 @@ class SmartEVSEFlowCard extends LitElement {
     const minuteStep = Number.isFinite(Number(meta.step)) && Number(meta.step) > 0 && Number(meta.step) < 60
       ? Number(meta.step)
       : 1;
+    const part = (name: string, value: number, attributes: string) => `
+          <label class="family-field wizard-duration-part">
+            <small>${name}</small>
+            <input
+              class="family-input setting-input force-input force-duration-input"
+              data-entity="${this._safe(entityId)}"
+              data-duration-part="${name.toLowerCase()}"
+              type="number"
+              inputmode="numeric"
+              min="0"
+              ${attributes}
+              value="${this._safe(value)}"
+            />
+          </label>`;
     return `
-      <div class="wizard-field wizard-duration-field" ${pending ? `aria-busy="true"` : ""}>
-        <span class="wizard-field-label">Charging duration${pending ? `<span class="control-pending">${PENDING_INDICATOR}Saving…</span>` : ""}</span>
-        <div class="wizard-duration-inputs">
-          <label class="wizard-duration-part">
-            <span class="wizard-duration-part-label">Hours</span>
-            <span class="wizard-input-wrap">
-              <input
-                class="setting-input force-input force-duration-input"
-                data-entity="${this._safe(entityId)}"
-                data-duration-part="hours"
-                type="number"
-                inputmode="numeric"
-                min="0"
-                ${maximumHours}
-                step="1"
-                value="${this._safe(hours)}"
-              />
-              <span class="wizard-input-unit">h</span>
-            </span>
-          </label>
-          <label class="wizard-duration-part">
-            <span class="wizard-duration-part-label">Minutes</span>
-            <span class="wizard-input-wrap">
-              <input
-                class="setting-input force-input force-duration-input"
-                data-entity="${this._safe(entityId)}"
-                data-duration-part="minutes"
-                type="number"
-                inputmode="numeric"
-                min="0"
-                max="59"
-                step="${this._safe(minuteStep)}"
-                value="${this._safe(minutes)}"
-              />
-              <span class="wizard-input-unit">min</span>
-            </span>
-          </label>
+      <div class="family-field wizard-field wizard-duration-field" role="group" aria-label="Charging duration" ${pending ? `aria-busy="true"` : ""}>
+        ${this._fieldLabel("Charging duration", this._savingNote(pending))}
+        <div class="field-pair">${part("Hours", hours, `${maximumHours} step="1"`)}${part("Minutes", minutes, `max="59" step="${this._safe(minuteStep)}"`)}
         </div>
       </div>
     `;
@@ -2572,6 +2549,12 @@ class SmartEVSEFlowCard extends LitElement {
     const status = busy ? `<span class="family-visually-hidden" role="status">Updating charging plan…</span>` : "";
     const pendingLine = `<span class="control-pending">${PENDING_INDICATOR}Updating…</span>`;
     const unavailableLine = `<span class="family-unavailable">${UNAVAILABLE_TEXT}</span>`;
+    // The chevron follows the name of a plan: its words open the page, and the switch alone is at
+    // the end of the row. It stays with the last word when the name wraps.
+    const opensPage = (title: string) => {
+      const at = title.lastIndexOf(" ") + 1;
+      return `${this._safe(title.slice(0, at))}<span class="wizard-option-open">${this._safe(title.slice(at))}${iconMarkup(UI_ICONS.next, "family-row-next")}</span>`;
+    };
 
     if (this._forceWizardStep === "choose") {
       const scheduleEnabled = this._isSchedulePlanActive();
@@ -2585,7 +2568,7 @@ class SmartEVSEFlowCard extends LitElement {
         const minimum = this._num(vehicle?.minimum);
         const ready = this._formatClock(vehicle?.ready_by);
         return name && minimum !== null && ready !== UNAVAILABLE_TEXT ? `${name} ${this._formatPercent(minimum)} by ${ready}` : "";
-      }).filter(Boolean).join(" · ");
+      }).filter(Boolean).map((text) => `<span class="wizard-option-car">${this._safe(text)}</span>`).join(" · ");
       const choices = [
         ...(this._intelligentSupported() ? [{
           mode: "intelligent",
@@ -2632,7 +2615,7 @@ class SmartEVSEFlowCard extends LitElement {
       return `
 
           <div class="dialog-panel force-wizard-panel">
-            <div class="dialog-content"><div class="wizard-options">
+            <div class="dialog-content wizard-options">
               ${choices
                 .filter(choice => choice.available || choice.enabled)
                 .map((choice) => {
@@ -2645,23 +2628,23 @@ class SmartEVSEFlowCard extends LitElement {
                   return `
                     <div class="family-tile-wrap wizard-option-wrap ${choice.enabled ? "selected" : ""}">
                       <div class="glow-under wizard-option-glow" style="${this._safe(glowStyle)}" aria-hidden="true"><div class="glow-overlay"></div></div>
-                      <div class="wizard-option ${choice.enabled ? "selected" : ""}">
+                      <div class="wizard-option family-surface ${choice.enabled ? "selected on" : ""}">
                         <button
                           class="family-row family-navigation-row wizard-option-main"
                           data-action="choose-force-mode"
                           data-mode="${this._safe(choice.mode)}"
                           type="button"
+                          aria-haspopup="dialog"
                           ${pending ? `aria-busy="true"` : ""}
                           ${!choice.available || busy ? "disabled" : ""}
                         >
-                          ${rowDisc(choice.icon, choice.enabled ? "accent" : "neutral")}
+                          ${rowDisc({ icon: choice.icon, on: choice.enabled, activeTone: "active" })}
                           <span class="family-control-copy wizard-option-copy">
-                            <strong class="wizard-option-title">${this._safe(choice.title)}${choice.tag ? `<span class="wizard-option-tag">${this._safe(choice.tag)}</span>` : ""}</strong>
-                            <span class="wizard-option-description">${this._safe(choice.description)}</span>
-                            ${choice.detail ? `<span class="wizard-option-detail">${this._safe(choice.detail)}</span>` : ""}
-                            ${pending ? pendingLine : !choice.canToggle ? `<span class="control-unavailable family-unavailable">${UNAVAILABLE_TEXT}</span>` : ""}
+                            <strong class="wizard-option-title">${opensPage(choice.title)}</strong>
+                            <small class="wizard-option-description">${choice.tag ? `<span class="wizard-option-tag">${this._safe(choice.tag)}</span> · ` : ""}${this._safe(choice.description)}</small>
+                            ${choice.detail ? `<small class="wizard-option-detail">${choice.detail}</small>` : ""}
+                            ${pending ? pendingLine : !choice.canToggle ? `<small class="control-unavailable family-unavailable">${UNAVAILABLE_TEXT}</small>` : ""}
                           </span>
-                          ${iconMarkup(UI_ICONS.next, "family-row-next")}
                         </button>
                         <button
                           class="wizard-plan-toggle"
@@ -2679,7 +2662,6 @@ class SmartEVSEFlowCard extends LitElement {
                   `;
                 })
                 .join("")}
-            </div>
             ${this._entity(this._config.charge_policy_entity) || this._entity(this._config.duty_cycle_entity) ? navigationRow({ label: "Settings", icon: UI_ICONS.settings, className: "advanced-settings", attributes: { "data-action": "open-settings", "aria-haspopup": "dialog" } }) : ""}
             ${error}${status}</div>
           </div>
@@ -2691,7 +2673,7 @@ class SmartEVSEFlowCard extends LitElement {
       return `
 
         <div class="dialog-panel force-wizard-panel wizard-step-panel intelligent-panel">
-          <div class="dialog-content wizard-step-body intelligent-page">${this._intelligentPage()}${error}${status}</div>
+          <div class="dialog-content intelligent-page">${this._intelligentPage()}${error}${status}</div>
         </div>
     `;
     }
@@ -2710,63 +2692,34 @@ class SmartEVSEFlowCard extends LitElement {
     const timerReady = this._isAvailable(this._config.force_timer_entity) && this._isAvailable(this._config.force_charge_duration_entity);
     const priceReady = this._isAvailable(isSchedule ? this._schedulePriceEntity() : this._config.force_price_entity) &&
       this._isAvailable(this._config.acceptable_price_entity) && this._isAvailable(this._config.price_entity);
+    const priceSwitch = (options: { label: string; checked: boolean; key: string; action: string; entity?: string; planActive: boolean }) => switchSection({
+      label: options.label, icon: PRICE_ICON, className: "wizard-expandable", checked: options.checked, busy: this._isPendingControl(options.key),
+      secondary: this._isPendingControl(options.key) ? pendingLine : !priceReady ? unavailableLine : "",
+      attributes: { "data-action": options.action },
+      disabled: Boolean(busy || (!priceReady && !options.checked) || (options.planActive && !this._isAvailable(options.entity))),
+      content: options.checked ? this._forceWizardNumberField(this._config.acceptable_price_entity, "Maximum acceptable price") : "" });
     const field = isSchedule
       ? `
           ${navigationRow({ label: scheduleName, icon: "mdi:calendar-clock", className: "wizard-schedule-entity",
             attributes: { "data-action": "open-more-info", "data-entity": this._config.schedule_entity }, disabled: !scheduleEntity || busy })}
-          ${priceAvailable || this._schedulePriceGate ? `<div class="wizard-expandable ${this._schedulePriceGate ? "expanded" : ""}">
-            ${switchRow({ label: "Also require an acceptable price", icon: PRICE_ICON, className: "wizard-toggle", checked: this._schedulePriceGate, busy: this._isPendingControl("schedule-price"),
-              secondary: this._isPendingControl("schedule-price") ? pendingLine : !priceReady ? unavailableLine : "",
-              attributes: { "data-action": "toggle-schedule-price" },
-              disabled: Boolean(busy || (!priceReady && !this._schedulePriceGate) || (this._isSchedulePlanActive() && !this._isAvailable(this._schedulePriceEntity()))) })}
-            ${
-              this._schedulePriceGate
-                ? `
-                  <div class="wizard-expansion">
-                    ${this._forceWizardNumberField(
-                      this._config.acceptable_price_entity,
-                      "Maximum acceptable price",
-                    )}
-                  </div>
-                `
-                : ""
-            }
-          </div>` : ""}
+          ${priceAvailable || this._schedulePriceGate ? priceSwitch({ label: "Also require an acceptable price", checked: this._schedulePriceGate, key: "schedule-price",
+            action: "toggle-schedule-price", entity: this._schedulePriceEntity(), planActive: this._isSchedulePlanActive() }) : ""}
         `
       : `
-          ${timerAvailable || this._forceNowTimer ? `<div class="wizard-expandable ${this._forceNowTimer ? "expanded" : ""}">
-            ${switchRow({ label: "Stop after a set time", icon: "mdi:timer-outline", className: "wizard-toggle", checked: this._forceNowTimer, busy: this._isPendingControl("force-timer"),
-              secondary: this._isPendingControl("force-timer") ? pendingLine : !timerReady ? unavailableLine : "",
-              attributes: { "data-action": "toggle-force-now-timer" },
-              disabled: Boolean((!timerReady && !this._forceNowTimer) || busy || (this._isForcePlanActive() && !this._isAvailable(this._config.force_timer_entity))) })}
-            ${
-              this._forceNowTimer
-                ? `<div class="wizard-expansion">${this._forceDurationField(
-                    this._config.force_charge_duration_entity,
-                  )}</div>`
-                : ""
-            }
-          </div>` : ""}
-          ${priceAvailable || this._forceNowPrice ? `<div class="wizard-expandable ${this._forceNowPrice ? "expanded" : ""}">
-            ${switchRow({ label: "Require an acceptable price", icon: PRICE_ICON, className: "wizard-toggle", checked: this._forceNowPrice, busy: this._isPendingControl("force-price"),
-              secondary: this._isPendingControl("force-price") ? pendingLine : !priceReady ? unavailableLine : "",
-              attributes: { "data-action": "toggle-force-now-price" },
-              disabled: Boolean((!priceReady && !this._forceNowPrice) || busy || (this._isForcePlanActive() && !this._isAvailable(this._config.force_price_entity))) })}
-            ${
-              this._forceNowPrice
-                ? `<div class="wizard-expansion">${this._forceWizardNumberField(
-                    this._config.acceptable_price_entity,
-                    "Maximum acceptable price",
-                  )}</div>`
-                : ""
-            }
-          </div>` : ""}
+          ${timerAvailable || this._forceNowTimer ? switchSection({ label: "Stop after a set time", icon: "mdi:timer-outline", className: "wizard-expandable",
+            checked: this._forceNowTimer, busy: this._isPendingControl("force-timer"),
+            secondary: this._isPendingControl("force-timer") ? pendingLine : !timerReady ? unavailableLine : "",
+            attributes: { "data-action": "toggle-force-now-timer" },
+            disabled: Boolean((!timerReady && !this._forceNowTimer) || busy || (this._isForcePlanActive() && !this._isAvailable(this._config.force_timer_entity))),
+            content: this._forceNowTimer ? this._forceDurationField(this._config.force_charge_duration_entity) : "" }) : ""}
+          ${priceAvailable || this._forceNowPrice ? priceSwitch({ label: "Require an acceptable price", checked: this._forceNowPrice, key: "force-price",
+            action: "toggle-force-now-price", entity: this._config.force_price_entity, planActive: this._isForcePlanActive() }) : ""}
         `;
 
     return `
 
         <div class="dialog-panel force-wizard-panel wizard-step-panel">
-          <div class="dialog-content wizard-step-body">${field}${error}${status}</div>
+          <div class="dialog-content">${field}${error}${status}</div>
         </div>
     `;
   }
@@ -2846,10 +2799,10 @@ class SmartEVSEFlowCard extends LitElement {
     const value = available ? this._normaliseClock(this._editorDraft(entityId)) : "";
     // The field being saved stays enabled; its own label carries the pending state.
     return `
-      <label class="wizard-field intelligent-field" ${pending ? `aria-busy="true"` : ""}>
-        <span class="wizard-field-label">Ready by${pending ? `<span class="control-pending">${PENDING_INDICATOR}Saving…</span>` : !available ? `<span class="control-unavailable family-unavailable">${UNAVAILABLE_TEXT}</span>` : ""}</span>
+      <label class="family-field wizard-field intelligent-field" ${pending ? `aria-busy="true"` : ""}>
+        ${this._fieldLabel("Ready by", this._fieldNote(pending, available))}
         <input
-          class="setting-input intelligent-time-input"
+          class="family-input setting-input intelligent-time-input"
           data-entity="${this._safe(entityId)}"
           type="time"
           value="${this._safe(this._fieldAttr(entityId, value))}"
@@ -2858,6 +2811,10 @@ class SmartEVSEFlowCard extends LitElement {
         />
       </label>
     `;
+  }
+
+  _fieldNote(pending: boolean, available: boolean) {
+    return this._savingNote(pending) || (available ? "" : `<small class="control-unavailable family-unavailable">${UNAVAILABLE_TEXT}</small>`);
   }
 
   // An Intelligent number setting (minimum charge, top-up price): commits on blur or Enter, shows
@@ -2874,11 +2831,10 @@ class SmartEVSEFlowCard extends LitElement {
     const step = available && meta.step !== null ? `step="${this._safe(meta.step)}"` : "";
     const unit = options.unit ?? (available ? meta.unit : "") ?? "";
     return `
-      <label class="wizard-field ${this._safe(options.className ?? "")}" ${pending ? `aria-busy="true"` : ""}>
-        <span class="wizard-field-label">${this._safe(label)}${pending ? `<span class="control-pending">${PENDING_INDICATOR}Saving…</span>` : !available ? `<span class="control-unavailable family-unavailable">${UNAVAILABLE_TEXT}</span>` : ""}</span>
-        <span class="wizard-input-wrap">
-          <input
-            class="setting-input force-input intelligent-number-input"
+      <label class="family-field wizard-field ${this._safe(options.className ?? "")}" ${pending ? `aria-busy="true"` : ""}>
+        ${this._fieldLabel(label, this._fieldNote(pending, available))}
+        ${this._fieldWithUnit(`<input
+            class="family-input setting-input force-input intelligent-number-input"
             data-entity="${this._safe(entityId)}"
             type="number"
             inputmode="${this._safe(options.inputmode ?? "decimal")}"
@@ -2888,9 +2844,7 @@ class SmartEVSEFlowCard extends LitElement {
             ${max}
             ${step}
             ${available ? "" : "disabled"}
-          />
-          ${unit ? `<span class="wizard-input-unit">${this._safe(unit)}</span>` : ""}
-        </span>
+          />`, unit)}
       </label>
     `;
   }
@@ -2917,7 +2871,7 @@ class SmartEVSEFlowCard extends LitElement {
       <div class="intelligent-suggestion" ${earlier ? `data-tone="warning"` : ""}>
         <span class="intelligent-fact">${earlier ? WARNING_GLYPH : ""}${this._safe(fact)}</span>
         <button
-          class="family-action quiet intelligent-suggestion-pill"
+          class="family-action intelligent-suggestion-pill"
           type="button"
           data-action="use-suggested-ready-by"
           data-entity="${this._safe(entityId)}"
@@ -2941,20 +2895,13 @@ class SmartEVSEFlowCard extends LitElement {
     // energy estimate; its minimum does not change that plan.
     const learning = key === "other" ? (this._intelligent() ? "Battery level unknown · planned by energy" : "")
       : !this._intelligent()?.vehicles?.[key] ? "" : this._intelligentLearningFact(vehicle);
-    return `
-      <section class="intelligent-vehicle" aria-label="${this._safe(name)}" data-vehicle="${this._safe(key)}">
-        <div class="intelligent-vehicle-head">
-          ${rowDisc("mdi:car-electric")}
-          <span class="family-control-copy"><strong class="intelligent-vehicle-name">${this._safe(name)}</strong>${
-            learning ? `<small class="intelligent-fact">${this._safe(learning)}</small>` : ""}</span>
-        </div>
-        <div class="intelligent-vehicle-fields">
+    return group({ className: "intelligent-vehicle", attributes: { "aria-label": name, "data-vehicle": key }, content: `
+        ${identityRow({ icon: CAR_ICON, label: name, secondary: this._safe(learning) })}
+        <div class="field-pair">
           ${hasReadyBy ? this._intelligentTimeField(readyBy, name) : ""}
           ${hasMinimum ? this._intelligentMinimumField(minimum, name) : ""}
         </div>
-        ${hasReadyBy && key !== "other" ? this._intelligentSuggestion(readyBy, name, vehicle.suggested_ready_by, vehicle.usually_leaves) : ""}
-      </section>
-    `;
+        ${hasReadyBy && key !== "other" ? this._intelligentSuggestion(readyBy, name, vehicle.suggested_ready_by, vehicle.usually_leaves) : ""}` });
   }
 
   // "No hours below 0.160 before 07:00" when no known price qualifies for a top-up. While the
@@ -2971,12 +2918,10 @@ class SmartEVSEFlowCard extends LitElement {
       Number(slot.price) <= price && Date.parse(slot.end) > now && Date.parse(slot.start) < deadline);
     if (qualifies) return "";
     const unit = this._attr(ids.topUpPrice, "unit_of_measurement");
-    const limit = this._safe(formatHassNumber(this._hass, price, { digits: 3, unit: unit || undefined }));
+    const limit = formatHassNumber(this._hass, price, { digits: 3, unit: unit || undefined });
     const knownUntil = Date.parse(payload?.known_until);
     const allKnown = Number.isFinite(knownUntil) && knownUntil >= deadline;
-    return `<p class="intelligent-fact intelligent-top-up-fact">${allKnown
-      ? `No hours below ${limit} before ${this._safe(this._intelligentDeadlineClock(latest))}`
-      : `No known hours below ${limit} yet`}</p>`;
+    return hint(allKnown ? `No hours below ${limit} before ${this._intelligentDeadlineClock(latest)}` : `No known hours below ${limit} yet`, "intelligent-top-up-fact");
   }
 
   _intelligentTopUp(ids: IntelligentEntityIds, now = Date.now()) {
@@ -2988,14 +2933,10 @@ class SmartEVSEFlowCard extends LitElement {
     const pendingLine = `<span class="control-pending">${PENDING_INDICATOR}Updating…</span>`;
     const priceField = ids.topUpPrice && this._entity(ids.topUpPrice) ? this._intelligentNumberField(ids.topUpPrice, "Top up below") : "";
     const fact = on && this._isIntelligentPlanActive() ? this._intelligentTopUpFact(ids, now) : "";
-    return `
-      <div class="wizard-expandable intelligent-top-up ${on ? "expanded" : ""}">
-        ${switchRow({ label: "Top up when price is low", icon: "mdi:battery-plus", className: "wizard-toggle", checked: on, busy: pending,
-          secondary: pending ? pendingLine : !ready ? `<span class="family-unavailable">${UNAVAILABLE_TEXT}</span>` : "",
-          attributes: { "data-action": "toggle-intelligent-top-up" }, disabled: this._writePending || !ready })}
-        ${on && (priceField || fact) ? `<div class="wizard-expansion">${priceField}${fact}</div>` : ""}
-      </div>
-    `;
+    return switchSection({ label: "Top up when price is low", icon: "mdi:battery-plus", className: "wizard-expandable intelligent-top-up", checked: on, busy: pending,
+      secondary: pending ? pendingLine : !ready ? `<span class="family-unavailable">${UNAVAILABLE_TEXT}</span>` : "",
+      attributes: { "data-action": "toggle-intelligent-top-up" }, disabled: this._writePending || !ready,
+      content: on ? `${priceField}${fact}` : "" });
   }
 
   // What happens above the minimum. Read-only: there is nothing to set. Integration 0.0.11.0
@@ -3015,12 +2956,8 @@ class SmartEVSEFlowCard extends LitElement {
       : learned
       ? `The car keeps charging up to its own limit in hours at or below ≈ ${this._formatChartPrice(price, typeof payload.currency === "string" ? payload.currency : "", digits)} per kWh. That is what your cheap hours usually cost.`
       : "Extra charging starts once five days of prices are known. Until then charging stops at the minimum.";
-    return `
-      <section class="intelligent-extra" aria-label="Extra charging" data-state="${toLimit ? "car-limit" : learned ? "learned" : "learning"}">
-        <h3 class="intelligent-section-title">Extra charging</h3>
-        <p class="intelligent-fact">${this._safe(text)}</p>
-      </section>
-    `;
+    return group({ title: "Extra charging", className: "intelligent-extra", content: hint(text),
+      attributes: { "aria-label": "Extra charging", "data-state": toLimit ? "car-limit" : learned ? "learned" : "learning" } });
   }
 
   // The Intelligent page: the plan first (read-only, from the integration), then its settings.
@@ -3045,14 +2982,16 @@ class SmartEVSEFlowCard extends LitElement {
       const firstDay = firstStart !== null ? this._localDayKey(firstStart) : "";
       const extraMode = this._extraMode();
       const extraTag = extraMode === "legacy" ? "top-up" : extraMode === "cheap" ? "extra while cheap" : "extra";
-      const blockRows = blocks.map((block) => {
+      const blockFacts = blocks.map((block): Fact => {
         const start = this._localDayKey(Math.max(block.start, now)) === firstDay ? formatHassTime(this._hass, block.start) : this._formatDateTime(block.start);
-        return `<li class="intelligent-block"><span class="intelligent-block-time">${this._safe(start)}–${this._safe(formatHassTime(this._hass, block.end))}</span> · <span class="intelligent-block-vehicle">${this._safe(this._intelligentVehicleName(chargers[block.key], block.key))}</span>${block.topUp ? `<span class="intelligent-block-tag"> · ${extraTag}</span>` : ""}</li>`;
-      }).join("");
+        return { label: `${start}–${formatHassTime(this._hass, block.end)}`, attributes: { "data-block": block.topUp ? "extra" : "guaranteed" },
+          value: `${this._safe(this._intelligentVehicleName(chargers[block.key], block.key))}${block.topUp ? ` <small>· ${extraTag}</small>` : ""}` };
+      });
       const carRows = (noPrices ? [] : keys).map((key) => {
         const charger = chargers[key];
         const warn = ["at_risk", "catch_up", "not_accepting"].includes(charger.status) || charger.car_timer || charger.not_accepting;
-        return `<li class="intelligent-car" data-charger="${this._safe(key)}"><span class="intelligent-car-name">${this._safe(this._intelligentVehicleName(charger, key))}</span><span class="intelligent-car-line"${warn ? ` data-tone="warning"` : ""}>${warn ? WARNING_GLYPH : ""}${this._safe(this._intelligentCarSummary(charger, payload, now))}</span></li>`;
+        return `<li class="intelligent-car" data-charger="${this._safe(key)}">${identityRow({ icon: CAR_ICON, tone: warn ? "warning" : undefined, label: this._intelligentVehicleName(charger, key),
+          secondary: `<span class="intelligent-car-line"${warn ? ` data-tone="warning"` : ""}>${warn ? WARNING_GLYPH : ""}${this._wrapGlue(this._intelligentCarSummary(charger, payload, now))}</span>` })}</li>`;
       }).join("");
       const totals = payload?.totals && typeof payload.totals === "object" ? payload.totals : {};
       // A plan for an unknown battery level is energy, not money: its cost and saving are guesses.
@@ -3063,24 +3002,25 @@ class SmartEVSEFlowCard extends LitElement {
       const totalSaving = keys.length && !totals.partial && !totals.includes_forecast && !estimated ? this._savingParts(totals.saving, currency, !planned) : null;
       // One car's saving not known: the total is not known either (0.13.0), and says so.
       const savingUnknown = !totalSaving && !estimated && keys.some((key) => this._chargerSaving(chargers[key], payload, true, now)?.unknown);
-      const totalRows = noPrices ? "" : [
-        estimated && totalEnergy !== null && totalEnergy > 0
-          ? `<div><dt>Planned energy</dt><dd>≈ ${this._safe(formatHassNumber(this._hass, totalEnergy, { digits: totalEnergy >= 10 ? 0 : 1, unit: "kWh" }))}</dd></div>` : "",
+      const versus = baselineName(payload?.baseline_kind);
+      const totalFacts: Fact[] = noPrices ? [] : [
+        ...(estimated && totalEnergy !== null && totalEnergy > 0
+          ? [{ label: "Planned energy", value: `≈ ${this._safe(formatHassNumber(this._hass, totalEnergy, { digits: totalEnergy >= 10 ? 0 : 1, unit: "kWh" }))}` }] : []),
         // Charged so far and still planned, like each car's own line.
-        totalCost ? `<div><dt>Total cost</dt><dd>≈ ${this._safe(totalCost)}${totals.includes_forecast ? " forecast" : ""}</dd></div>` : "",
-        totalSaving ? `<div${totalSaving.tone ? ` data-tone="${totalSaving.tone}"` : ""}><dt>${this._safe(`${totalSaving.label} ${totalSaving.more ? "than" : "vs"} ${baselineName(payload?.baseline_kind)}`)}</dt><dd>≈ ${this._safe(totalSaving.amount)}</dd></div>`
-          : savingUnknown ? `<div><dt>${this._safe(`${planned ? "Saves" : "Saved"} vs ${baselineName(payload?.baseline_kind)}`)}</dt><dd>${SAVING_NOT_KNOWN}</dd></div>` : "",
-      ].join("");
+        ...(totalCost ? [{ label: "Total cost", value: `≈ ${this._safe(totalCost)}${totals.includes_forecast ? " forecast" : ""}` }] : []),
+        ...(totalSaving ? [{ label: `${totalSaving.label} ${totalSaving.more ? "than" : "vs"} ${versus}`, value: `≈ ${this._safe(totalSaving.amount)}`, attributes: { "data-tone": totalSaving.tone } }]
+          : savingUnknown ? [{ label: `${planned ? "Saves" : "Saved"} vs ${versus}`, value: SAVING_NOT_KNOWN }] : []),
+      ];
       const policyEntity = this._config.charge_policy_entity;
       const firstLabel = order.length >= 2 ? order[0].replace("smartevse_", "SmartEVSE ") : "";
       const policyMeta = policyEntity && this._entity(policyEntity) ? this._editorMeta(policyEntity) : null;
       // The charge policy is always reachable from the plan (0.11.0: it was there only while
       // two cars were planned). With an order it names the charger that goes first.
       const chargesFirst = policyMeta
-        ? navigationRow({ label: firstLabel ? "Charges first" : "Charge policy", icon: "mdi:source-fork", className: "intelligent-order", surface: false,
+        ? navigationRow({ label: firstLabel ? "Charges first" : "Charge policy", icon: "mdi:source-fork", className: "intelligent-order",
             secondary: this._safe(firstLabel || this._chargePolicyDisplay(this._state(policyEntity))),
-            attributes: { "data-action": "open-submenu", "data-entity": policyEntity }, disabled: !policyMeta.supported || this._writePending })
-        : firstLabel ? `<p class="intelligent-fact">Charges first: ${this._safe(firstLabel)}</p>` : "";
+            attributes: { "data-action": "open-submenu", "data-entity": policyEntity, "aria-haspopup": "dialog" }, disabled: !policyMeta.supported || this._writePending })
+        : firstLabel ? group({ content: factList([{ label: "Charges first", value: this._safe(firstLabel) }]) }) : "";
       const facts: string[] = [];
       if (forceActive) facts.push("Resumes after Force charge");
       if (keys.length) {
@@ -3093,39 +3033,36 @@ class SmartEVSEFlowCard extends LitElement {
         });
         // Round 5: hours without a known price are used last; the plan waits for
         // tomorrow's prices while that is safe and is rebuilt when they arrive.
-        if (Number.isFinite(expectedAt)) facts.push(`Waiting for tomorrow's prices (about ${this._safe(formatHassTime(this._hass, expectedAt))}) · plan updates then`);
+        if (Number.isFinite(expectedAt)) facts.push(`Waiting for tomorrow's prices (about ${formatHassTime(this._hass, expectedAt)}) · plan updates then`);
         else if (beyondPrices) facts.push("Hours without prices are used only if needed");
       }
       const learnedDays = this._num(payload?.household?.learned_days);
       if (learnedDays !== null && learnedDays < 7) facts.push(`Refining household load · ${Math.max(0, Math.round(learnedDays))} of 7 days`);
+      const noBlocks = keys.length === 0 ? "No vehicle connected"
+        : noPrices ? `${NO_PRICES_SCHEDULE}. Planning resumes when prices are known.` : NO_CHARGING_PLANNED;
       plan = `
         <section class="intelligent-plan" aria-label="Plan">
-          <h3 class="intelligent-section-title">${this._safe(this._intelligentPlanHeading(firstStart, now))}</h3>
-          ${keys.length === 0 ? `<p class="intelligent-fact">No vehicle connected</p>` : blocks.length ? `<ol class="intelligent-blocks">${blockRows}</ol>` : `<p class="intelligent-fact">${noPrices ? `${NO_PRICES_SCHEDULE}. Planning resumes when prices are known.` : NO_CHARGING_PLANNED}</p>`}
-          ${carRows ? `<ul class="intelligent-cars">${carRows}</ul>` : ""}
-          ${totalRows ? `<dl class="intelligent-totals">${totalRows}</dl>` : ""}
+          ${group({ title: this._intelligentPlanHeading(firstStart, now), className: "intelligent-blocks", content: factList(blockFacts) || hint(noBlocks) })}
+          ${carRows || totalFacts.length ? group({ className: "intelligent-totals", attributes: { "aria-label": "Cars" },
+            content: `${carRows ? `<ul class="intelligent-cars">${carRows}</ul>` : ""}${factList(totalFacts)}` }) : ""}
           ${chargesFirst}
-          ${facts.length ? `<div class="intelligent-facts">${facts.map((fact) => `<span class="intelligent-fact">${this._safe(fact)}</span>`).join("")}</div>` : ""}
+          ${facts.length ? `<div class="intelligent-facts">${facts.map((fact) => hint(fact)).join("")}</div>` : ""}
         </section>
       `;
     } else {
       // The page is reachable while the mode is off, so it says so (0.11.0).
-      plan = `
-        <section class="intelligent-plan" aria-label="Plan" data-state="off">
-          <h3 class="intelligent-section-title">Plan</h3>
-          <p class="intelligent-fact">Intelligent charging is off. These settings apply when it is on.</p>
-        </section>
-      `;
+      plan = `<section class="intelligent-plan" aria-label="Plan" data-state="off">${
+        group({ title: "Plan", content: hint("Intelligent charging is off. These settings apply when it is on.") })}</section>`;
     }
     const vehicles = INTELLIGENT_VEHICLES.map((key) => this._intelligentVehicleSettings(key, ids)).join("");
     const hasMinimum = INTELLIGENT_VEHICLES.some((key) => ids.vehicles[key].minimum && this._entity(ids.vehicles[key].minimum));
     // The counters above ("Refining … 1 of 3 charges", "… 1 of 7 days") are not a gate.
-    const refining = /class="intelligent-fact">Refining /.test(`${plan}${vehicles}`);
+    const refining = plan.includes(">Refining household load") || vehicles.includes(">Refining estimates");
     return `
       ${warning?.level === "warning" ? this._notice("warning", warning.message) : ""}
       ${plan}
-      ${vehicles ? `<div class="intelligent-settings">${vehicles}${hasMinimum ? `<p class="intelligent-fact intelligent-minimum-help">Charges to at least this level by the ready-by time.</p>` : ""}${
-        refining ? `<p class="intelligent-fact intelligent-refining-help">Planning works from the first night. These only make its estimates more exact.</p>` : ""}</div>` : ""}
+      ${vehicles ? `<div class="intelligent-settings">${vehicles}${hasMinimum ? hint("Charges to at least this level by the ready-by time.", "intelligent-minimum-help") : ""}${
+        refining ? hint("Planning works from the first night. These only make its estimates more exact.", "intelligent-refining-help") : ""}</div>` : ""}
       ${this._legacyTopUp() ? this._intelligentTopUp(ids, now) : this._intelligentAboveMinimum()}
     `;
   }
@@ -3146,7 +3083,7 @@ class SmartEVSEFlowCard extends LitElement {
                 const pending = this._isPendingControl(`option:${option.value}`);
                 return `
                   <button
-                    class="family-action family-toggle modal-option ${selected ? "selected" : ""}"
+                    class="family-row family-surface family-toggle modal-option ${selected ? "selected" : ""}"
                     data-action="choose-option"
                     data-entity="${this._safe(entityId)}"
                     data-value="${this._safe(option.value)}"
@@ -3154,8 +3091,8 @@ class SmartEVSEFlowCard extends LitElement {
                     aria-busy="${pending ? "true" : "false"}"
                     type="button" ${this._writePending ? "disabled" : ""}
                   >
-                    <span class="modal-option-title">${this._safe(option.label)}</span>
-                    ${pending ? PENDING_INDICATOR : `<ha-icon class="family-toggle-check" icon="${UI_ICONS.check}" aria-hidden="true"></ha-icon>`}
+                    <span class="family-control-copy"><strong class="modal-option-title">${this._safe(option.label)}</strong></span>
+                    ${pending ? PENDING_INDICATOR : ""}
                   </button>
                 `;
               })
@@ -3189,30 +3126,13 @@ class SmartEVSEFlowCard extends LitElement {
       : entityId === this._config.charge_policy_entity ? "Charge policy"
       : this._entity(entityId)?.attributes?.friendly_name || "Setting";
     const accessibleLabel = meta.unit ? `${label} (${meta.unit})` : label;
-    let control = "";
-    if (meta.kind === "select") {
-      const options = meta.optionItems
-        .map(
-          (option) => `
-            <option value="${this._safe(option.value)}" ${option.value === draft ? "selected" : ""}>
-              ${this._safe(option.label)}
-            </option>
-          `,
-        )
-        .join("");
-      control = `
-        <select class="setting-select" aria-label="${this._safe(accessibleLabel)}" data-family-initial-focus data-entity="${this._safe(entityId)}" ${this._writePending ? "disabled" : ""}>
-          ${options}
-        </select>
-      `;
-    } else {
-      const inputType = meta.kind === "time" ? "time" : meta.kind === "number" ? "number" : "text";
-      const minAttr = meta.kind === "number" && meta.min !== null ? `min="${this._safe(meta.min)}"` : "";
-      const maxAttr = meta.kind === "number" && meta.max !== null ? `max="${this._safe(meta.max)}"` : "";
-      const stepAttr = meta.kind === "number" ? `step="${this._safe(meta.step)}"` : "";
-      control = `
-        <input
-          class="setting-input"
+    const inputType = meta.kind === "time" ? "time" : meta.kind === "number" ? "number" : "text";
+    const minAttr = meta.kind === "number" && meta.min !== null ? `min="${this._safe(meta.min)}"` : "";
+    const maxAttr = meta.kind === "number" && meta.max !== null ? `max="${this._safe(meta.max)}"` : "";
+    const stepAttr = meta.kind === "number" ? `step="${this._safe(meta.step)}"` : "";
+    // The title of the page names the setting; a choice out of a list has a page of its own.
+    return group({ className: "setting-editor", content: this._fieldWithUnit(`<input
+          class="family-input setting-input"
           aria-label="${this._safe(accessibleLabel)}"
           data-family-initial-focus
           data-entity="${this._safe(entityId)}"
@@ -3222,15 +3142,7 @@ class SmartEVSEFlowCard extends LitElement {
           ${minAttr}
           ${maxAttr}
           ${stepAttr}
-        />
-      `;
-    }
-
-    return `
-      <div class="setting-editor">
-        ${control}
-      </div>
-    `;
+        />`, meta.unit || "") });
   }
 
   // Apply/Cancel share the dialog's equal footer; Apply carries the pending state.
@@ -3425,16 +3337,15 @@ class SmartEVSEFlowCard extends LitElement {
     const pricedKwh = priced.reduce((sum, { record }) => sum + (this._num(record.priced_kwh) ?? 0), 0);
     const totalPrice = totalCost && currencies.size === 1 ? this._averagePrice(priced.reduce((sum, { record }) => sum + record.cost, 0), pricedKwh, [...currencies][0]) : "";
     const totalCells = [
-      { label: "Last 30 days", icon: "mdi:lightning-bolt-outline", value: `${this._safe(formatHassNumber(this._hass, totalKwh, { digits: 0 }))}<small> kWh</small>` },
-      ...(totalCost && totalCost !== UNAVAILABLE_TEXT ? [{ label: "Cost", icon: "mdi:cash",
-        value: `≈ ${this._safe(totalCost)}${totalPrice ? `<span class="history-total-sub">${this._safe(totalPrice)}</span>` : ""}` }] : []),
+      { label: "Last 30 days", shortLabel: "30 days", icon: "mdi:lightning-bolt-outline", value: `${this._safe(formatHassNumber(this._hass, totalKwh, { digits: 0 }))} <small>kWh</small>` },
+      ...(totalCost && totalCost !== UNAVAILABLE_TEXT ? [{ label: "Cost", icon: "mdi:cash", value: `≈ ${this._safe(totalCost)}`, note: totalPrice }] : []),
       { label: "Charges", icon: "mdi:counter", value: String(recent.length) },
     ];
     const totals = recent.length
-      ? telemetryList({ className: "history-totals", columns: totalCells.length, cells: totalCells, attributes: { "aria-label": "Last 30 days" } }) : "";
-    // One selector: a track with a segment per car.
-    const filters = cars.length > 1 ? `<div class="history-filter" role="group" aria-label="Show charges of">${["all", ...cars].map((car) =>
-      `<button class="history-filter-option" type="button" data-action="history-filter" data-value="${this._safe(car)}" aria-pressed="${car === filter ? "true" : "false"}">${this._safe(car === "all" ? "All" : car)}</button>`).join("")}</div>` : "";
+      ? `<div class="family-tile-grid history-totals${totalCost.length > 6 ? " long" : ""}" role="group" aria-label="Last 30 days">${totalCells.map(metricTile).join("")}</div>` : "";
+    // One choice: whose charges are shown.
+    const filters = cars.length > 1 ? segmentedControl({ label: "Show charges of", className: "history-filter", action: "history-filter", value: filter,
+      options: ["all", ...cars].map((car) => ({ value: car, label: car === "all" ? "All" : car })) }) : "";
     const clock = (value) => this._formatHistoryClock(value);
     const money = (value, currency) => {
       const text = currency && value !== null && Number.isFinite(value) ? formatHassCurrency(this._hass, value, { currency, digits: 2 }) : "";
@@ -3469,7 +3380,7 @@ class SmartEVSEFlowCard extends LitElement {
       const rows = periods.map((part) => {
         const other = dayOf(part.start) !== day ? dayOf(part.start) : "";
         return `<tr class="history-period" data-kind="${this._safe(part.kind)}"><th scope="row"><i class="history-swatch" aria-hidden="true"></i><span class="history-period-time">${this._safe(`${clock(part.start)}–${clock(part.end)}`)}</span><span class="history-period-kind">${
-          this._safe([HISTORY_PART_LABELS[part.kind], other === UNAVAILABLE_TEXT ? "" : other].filter(Boolean).join(" · "))}</span></th><td>${this._safe(energyOf(part.energy))}</td><td>${
+          this._safe([HISTORY_PART_LABELS[part.kind], other === UNAVAILABLE_TEXT ? "" : other.replaceAll(" ", "\u00a0")].filter(Boolean).join(" · "))}</span></th><td>${this._safe(energyOf(part.energy))}</td><td>${
           cell(this._averagePrice(part.cost, part.energy, record.currency, false))}</td><td>${cell(about(money(part.cost, record.currency)))}</td></tr>`;
       });
       // Energy the periods do not hold: a charge that began before periods were recorded.
@@ -3500,14 +3411,14 @@ class SmartEVSEFlowCard extends LitElement {
         record.unpriced_kwh > 0 ? `${formatHassNumber(this._hass, Number(record.unpriced_kwh), { digits: 2, unit: "kWh" })} had no price and is not in the cost.` : "",
         ...(Array.isArray(record.issues) ? record.issues : []).map((issue) => issues[issue] || "Some measurements are missing."),
       ].filter(Boolean);
-      return `<li class="history-session" data-session="${this._safe(record.id)}" data-charger="${this._safe(key)}">
+      return `<li class="family-surface family-group history-session" data-session="${this._safe(record.id)}" data-charger="${this._safe(key)}">
           <div class="history-head">
-            <div class="history-title"><span class="history-car">${this._safe(carOf(record) || UNIDENTIFIED_VEHICLE)}</span><span class="history-when">${this._safe(day === UNAVAILABLE_TEXT ? "Time unavailable" : day)} · ${this._safe(chargerName(key))}</span></div>
-            ${badge ? `<span class="history-badge" data-tone="${badge[0]}">${this._safe(badge[1])}</span>` : ""}
+            ${identityRow({ icon: CAR_ICON, label: carOf(record) || UNIDENTIFIED_VEHICLE, secondary: this._safe(`${day === UNAVAILABLE_TEXT ? "Time unavailable" : day} · ${chargerName(key)}`) })}
+            ${badge ? stateChip({ label: badge[1], tone: badge[0] as Tone, className: "history-badge" }) : ""}
           </div>
           ${timeline}
           ${table}
-          ${notes.map((note) => `<p class="history-note">${this._safe(note)}</p>`).join("")}
+          ${notes.map((note) => `<p class="family-hint history-note">${iconMarkup(UI_ICONS.details)}<span>${this._safe(note)}</span></p>`).join("")}
         </li>`;
     };
     return `<section class="cost-history" aria-label="Charging history">
@@ -3515,19 +3426,20 @@ class SmartEVSEFlowCard extends LitElement {
       ${totals}${filters}
       ${shown.length ? `<ol class="history-list">${shown.map(session).join("")}</ol>`
         : `<div class="family-async-state cost-empty" role="status"><span>No charges recorded yet. Tracking starts with the next charge; earlier charges are not reconstructed.</span></div>`}
-      <p class="cost-note">Cost is the measured energy at the Real Electricity Price of the time; the price of a period is its average. Shared across all users; latest ${this._safe(ledger.history_limit || 100)} charges per charger.${
+      <p class="family-hint cost-note">Cost is the measured energy at the Real Electricity Price of the time; the price of a period is its average. Shared across all users; latest ${this._safe(ledger.history_limit || 100)} charges per charger.${
         shown.some(({ record }) => !(Array.isArray(record.parts) && record.parts.length)) ? " Periods are recorded from integration 0.0.14.0; older charges show their total." : ""}</p></section>`;
   }
 
-  // One titled section of the charger details: label/value rows, or a line of text.
+  // One titled group of the charger details: facts, or a line of text.
   _detailsSection(id: string, title: string, rows: Array<[string, string]>, note = "") {
-    const filled = rows.filter(([, value]) => value);
-    if (!filled.length && !note) return "";
-    return `<section class="details-section" data-section="${this._safe(id)}" aria-label="${this._safe(title)}">
-        <h3 class="intelligent-section-title">${this._safe(title)}</h3>
-        ${note ? `<p class="intelligent-fact details-note">${this._safe(note)}</p>` : ""}
-        ${filled.length ? `<dl class="charger-diagnostics">${filled.map(([label, value]) => `<div><dt>${this._safe(label)}</dt><dd>${this._safe(value)}</dd></div>`).join("")}</dl>` : ""}
-      </section>`;
+    const facts = rows.filter(([, value]) => value).map(([label, value]): Fact => ({ label, value: this._safe(value) }));
+    return this._detailsGroup(id, title, facts, note);
+  }
+
+  _detailsGroup(id: string, title: string, facts: Fact[], note = "") {
+    if (!facts.length && !note) return "";
+    return group({ title, className: "details-section", attributes: { "data-section": id, "aria-label": title },
+      content: `${note ? hint(note, "details-note") : ""}${factList(facts)}` });
   }
 
   // Everything about one charger in short titled sections: the car, its plan, this charge (or
@@ -3607,17 +3519,14 @@ class SmartEVSEFlowCard extends LitElement {
         ["Started", began === "Time unavailable" ? "" : began],
       ] : [], charged && charged !== NOTHING_CHARGED ? "" : "No charge recorded yet"));
     }
-    sections.push(`<section class="details-section" data-section="charger" aria-label="Charger">
-        <h3 class="intelligent-section-title">Charger</h3>
-        ${ev.available ? "" : `<p class="intelligent-fact details-note">Status cannot be read. Check the charger connection.</p>`}
-        <dl class="charger-diagnostics">
-        <div><dt>State</dt>${this._diagnosticValue(ev.available, ev.state)}</div>
-        ${ev.available && ev.hasError ? `<div data-row="error"><dt>Error</dt><dd>${this._safe(ev.error)}</dd></div>` : ""}
-        <div><dt>Mode</dt>${this._diagnosticValue(ev.available, ev.mode)}</div>
-        <div><dt>Current offered</dt>${this._diagnosticValue(ev.available, this._formatCurrent(ev.chargeCurrent))}</div>
-        <div><dt>Current limit</dt>${this._diagnosticValue(ev.available, this._formatCurrent(ev.maxCurrent))}</div>
-        </dl>
-      </section>`);
+    const reading = (label: string, value): Fact => (ev.available ? { label, value: this._safe(value) } : { label, value: UNAVAILABLE_TEXT, missing: true });
+    sections.push(this._detailsGroup("charger", "Charger", [
+      reading("State", ev.state),
+      ...(ev.available && ev.hasError ? [{ ...reading("Error", ev.error), attributes: { "data-row": "error" } }] : []),
+      reading("Mode", ev.mode),
+      reading("Current offered", this._formatCurrent(ev.chargeCurrent)),
+      reading("Current limit", this._formatCurrent(ev.maxCurrent)),
+    ], ev.available ? "" : "Status cannot be read. Check the charger connection."));
     // What the planner works from for this vehicle. These refine its estimates; none is a gate.
     const vehicle = car && charger ? payload?.vehicles?.[charger.settings_key] : null;
     const model = vehicle && typeof vehicle === "object" && vehicle.model && typeof vehicle.model === "object" ? vehicle.model : null;
@@ -3643,10 +3552,6 @@ class SmartEVSEFlowCard extends LitElement {
   // Plan tones map onto the shared chip tones; "active" is the accent colour.
   _chipTone(tone): Tone {
     return tone === "active" ? "accent" : tone === "warn" ? "warning" : tone === "error" ? "error" : tone === "success" ? "success" : "neutral";
-  }
-
-  _diagnosticValue(available, value) {
-    return available ? `<dd>${this._safe(value)}</dd>` : `<dd class="family-unavailable">${UNAVAILABLE_TEXT}</dd>`;
   }
 
   // Time states read HH:MM:SS while inputs return HH:MM; numbers compare numerically.
@@ -3861,15 +3766,17 @@ class SmartEVSEFlowCard extends LitElement {
     const labelled = rest.filter((row) => row.id === "guaranteed" || row.id === "extra" || row.id === "last");
     const facts = `${this._factRows(labelled)}${this._statRows(rest.filter((row) => !labelled.includes(row)))}`;
     const nodeStyle = this._wledNodeStyle(visual, ev.visual);
+    // At work: the lit disc and the brighter face. A car that only waits keeps its glow and the resting face.
+    const charging = ev.available && ev.isCharging && !ev.hasError;
     const glowMs = this._glowDurationMs(visual, ev.visual);
     return `
       <div class="family-tile-wrap ev-node-wrap ${this._safe(ev.key)} tone-${this._safe(ev.tone)} visual-${this._safe(ev.visual)}"
         style="${this._safe(nodeStyle)}">
         <div class="glow-under ev-glow"${nodeStyle && glowMs > 0 ? ` data-anim-ms="${glowMs}"` : ""} aria-hidden="true"><div class="glow-overlay"></div></div>
-        <section class="ev-node ${this._safe(ev.key)} tone-${this._safe(ev.tone)} visual-${this._safe(ev.visual)}${ev.connected ? "" : " compact"}"
+        <section class="ev-node family-surface ${this._safe(ev.key)} tone-${this._safe(ev.tone)} visual-${this._safe(ev.visual)}${charging ? " on" : ""}${ev.connected ? "" : " compact"}"
           aria-label="${this._safe(ev.smartevseName)}">
           <div class="charger-heading">
-            ${tileDisc({ icon: CHARGER_ICON, on: ev.isCharging && !ev.hasError, unavailable: !ev.available, className: "charger-icon",
+            ${tileDisc({ icon: CHARGER_ICON, on: charging, unavailable: !ev.available, className: ev.connected ? "charger-icon large" : "charger-icon",
               tone: ev.hasError ? "error" : ev.tone === "complete" ? "success" : undefined })}
             <div class="charger-copy">
               <div class="charger-name">${this._safe(ev.smartevseName)}</div>
@@ -4366,14 +4273,16 @@ class SmartEVSEFlowCard extends LitElement {
             ${!this._forceWizardOpen && this._forceWizardBusy ? this._pendingNote("Updating charging plan…") : ""}
             ${!this._forceWizardOpen && this._forceWizardError ? this._notice("error", this._forceWizardError) : ""}
     `;
+    // Two small tiles share a row; the history alone is a row of its own.
+    const saving = this._planSaving(ev1, ev2);
+    const history = { label: "Charging history", icon: UI_ICONS.history, className: "charging-history-launcher",
+      attributes: { "data-action": "open-history", "aria-haspopup": "dialog" } };
     const bodyMarkup = `
             <div class="ev-row">
               ${this._evNode(ev1)}
               ${this._evNode(ev2)}
             </div>
-            ${this._planSaving(ev1, ev2)}
-            ${navigationRow({ label: "Charging history", icon: UI_ICONS.history, className: "charging-history-launcher",
-              attributes: { "data-action": "open-history", "aria-haspopup": "dialog" } })}
+            ${saving ? `<div class="family-tile-grid" role="group" aria-label="Both cars and history">${saving}${navigationTile(history)}</div>` : navigationRow(history)}
     `;
     // Plan periods take the charger's LED colours, like the ring on the car tile.
     const idleRgb = this._wledRgb(wledVisuals, "idle");
@@ -4673,11 +4582,6 @@ class SmartEVSEFlowCard extends LitElement {
         await this._saveForceWizardNumber(input.dataset.entity);
         return;
       }
-      const element = (event.target as HTMLElement | null)?.closest<HTMLSelectElement>(".setting-select[data-entity]");
-      if (!element) {
-        return;
-      }
-      this._updateEditorDraft(element.dataset.entity, element.value);
     });
 
     // A press inside the card may be what moves focus out of a field; see _deferIntelligentCommit.
@@ -4699,8 +4603,9 @@ class SmartEVSEFlowCard extends LitElement {
     });
 
     root.addEventListener("keydown", async (event: Event) => {
+      segmentedKeydown(event as KeyboardEvent);
       const element = (event.target as HTMLElement | null)?.closest<HTMLElement>(
-        ".setting-input[data-entity], .setting-select[data-entity]",
+        ".setting-input[data-entity]",
       );
       if (!element) {
         return;

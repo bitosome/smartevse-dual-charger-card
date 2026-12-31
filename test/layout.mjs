@@ -482,11 +482,6 @@ for (const theme of THEMES) {
         // 4. One layout: the classic tile with its heading, and no layout classes or chooser left.
         if (haCard.className.includes('layout-') || shadow.querySelector('.ev-pod, .session-cost')) problems.push('a removed layout is still rendered');
         if (shadow.querySelectorAll('.ev-node .charger-heading').length !== 2) problems.push('a charger tile has no classic heading');
-        // The history control in the Charged row is touch-sized.
-        for (const control of shadow.querySelectorAll('.row-history')) {
-          const size = control.getBoundingClientRect();
-          if (size.height < 40) problems.push(`the history control is ${Math.round(size.height)}px tall`);
-        }
         // 5. One tile shape (0.15.0): the disc on the left, then the text; no icon on the right but a chevron.
         const box = (node) => node.getBoundingClientRect();
         const round = (node) => Math.abs(box(node).width - box(node).height) < 1 && Number.parseFloat(getComputedStyle(node).borderRadius) >= 50;
@@ -506,6 +501,11 @@ for (const theme of THEMES) {
           const disc = node.querySelector('.charger-heading > .family-device-disc:first-child');
           if (!disc || !round(disc) || box(disc).right > box(node.querySelector('.charger-copy')).left) problems.push(`${name} has no round disc on the left`);
           if (disc?.classList.contains('on') !== !!node.closest('.visual-charging')) problems.push(`the disc of ${name} does not follow its charging`);
+          // At work: the brighter face, only while it charges. A car that waits keeps the resting face under its glow.
+          if (node.classList.contains('on') !== !!node.closest('.visual-charging')) problems.push(`the face of ${name} does not follow its charging`);
+          if (disc && Math.abs(box(disc).width - (node.classList.contains('compact') ? 36 : 52)) > 1) problems.push(`the disc of ${name} is ${Math.round(box(disc).width)}px wide`);
+          const level = node.querySelector('.battery-value');
+          if (level && (Math.abs(tile.right - 12 - box(level).right) > 1 || Number.parseFloat(getComputedStyle(level).fontSize) < 30)) problems.push(`the battery level of ${name} is not at the end of its tile in the size of a main value`);
           // The tile ends where its content ends.
           const bottom = Math.max(...[...node.children].filter((child) => box(child).height > 0).map((child) => box(child).bottom));
           if (tile.bottom - bottom > 14) problems.push(`${name} has an empty band of ${Math.round(tile.bottom - bottom)}px at its bottom`);
@@ -526,7 +526,22 @@ for (const theme of THEMES) {
           }
         }
         const history = shadow.querySelector('.charging-history-launcher');
-        if (!history.firstElementChild.matches('.family-row-disc') || !round(history.firstElementChild)) problems.push('the history row has no disc on its left');
+        const historyDisc = history.querySelector('.family-row-disc, .family-device-disc');
+        if (!historyDisc || !round(historyDisc) || box(historyDisc).left - box(history).left > 14) problems.push('the history tile has no disc on its left');
+        // With a saving of both cars the two are halves of one row; alone the history is a full row.
+        const saving = shadow.querySelector('.plan-saving');
+        if (saving ? Math.abs(box(saving).width - box(history).width) > 1 || Math.abs(box(saving).top - box(history).top) > 1 : Math.abs(box(history).width - box(shadow.querySelector('.flow-stage')).width) > 1) problems.push('the history tile does not fill its row');
+        // The chip names the plan in force; a plan that waits behind it is named under the header, and nothing empty stands there.
+        [...shadow.querySelectorAll('.status-pill-group')].forEach((group, index) => {
+          if (index ? !box(group.querySelector('.status-pill-group-label')).width : box(group.querySelector('.status-pill-group-label')).width) problems.push('the plans under the header are not named once');
+          if (box(group).height > 0 && ![...group.querySelectorAll('.family-chip')].some((node) => box(node).width)) problems.push('an empty line of plans stands under the header');
+        });
+        // Everything on the stage is one tile gap apart.
+        const stage = [...shadow.querySelector('.flow-stage').children].filter((node) => box(node).height > 1);
+        stage.slice(1).forEach((node, index) => {
+          const gap = box(node).top - box(stage[index]).bottom;
+          if (Math.abs(gap - 8) > 1) problems.push(`"${node.className.split(' ')[0]}" is ${Math.round(gap)}px under the part above it`);
+        });
         if (Math.abs(cardRect.width - width) > 1) problems.push(`the card is ${cardRect.width}px wide, expected ${width}px`);
         return { problems, texts };
       }, { width, mutateSource: mutate.toString(), longName: LONG_NAME });
@@ -590,17 +605,26 @@ for (const theme of THEMES) {
 // Charging history (0.10.0): the selector and the table of periods fit their dialog at every
 // phone width, the columns of all charges line up, and no figure is cut or wrapped.
 let historyChecks = 0;
-for (const width of WIDTHS) {
+// Also with a dear month: an amount of three digits must fit its tile and its column.
+for (const [width, dear] of WIDTHS.flatMap((width) => [[width, 0], [width, 200]])) {
   const historyPage = await browser.newPage({ viewport: { width: width + 40, height: 900 }, deviceScaleFactor: 1 });
   await historyPage.goto(`${origin}/preview/index.html?theme=dark`);
   await historyPage.waitForFunction(() => customElements.get('smartevse-flow-card'));
-  const problems = await historyPage.evaluate(async (width) => {
+  const problems = await historyPage.evaluate(async ({ width, dear }) => {
     const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     document.getElementById('frame').style.width = `${width}px`;
     // eslint-disable-next-line no-undef
     resetScenario('intelligent');
     const card = document.querySelector('smartevse-flow-card');
     await card.updateComplete;
+    if (dear) {
+      const hass = card._hass;
+      const { chargers } = Object.values(hass.states).find((state) => state?.attributes?.charging_costs).attributes.charging_costs;
+      for (const record of new Set(Object.values(chargers).flatMap((charger) => charger.history))) if (record.cost !== null) record.cost += dear;
+      card._lastRenderKey = '';
+      card.hass = { ...hass };
+      await card.updateComplete;
+    }
     card.shadowRoot.querySelector('.charging-history-launcher').click();
     await card.updateComplete;
     await wait(300);
@@ -612,14 +636,25 @@ for (const width of WIDTHS) {
     const sessions = [...body.querySelectorAll('.history-session')];
     if (sessions.length < 2) found.push(`only ${sessions.length} charges in the demo data`);
     const filter = body.querySelector('.history-filter');
-    const options = [...filter.querySelectorAll('.history-filter-option')];
+    const options = [...filter.querySelectorAll('.family-segment')];
     if (new Set(options.map((option) => Math.round(box(option).width))).size !== 1) found.push('the selector segments differ in width');
-    if (new Set(options.map((option) => Math.round(box(option).height))).size !== 1 || box(options[0]).height < 36) found.push('the selector segments differ in height or are under 36px');
+    if (new Set(options.map((option) => Math.round(box(option).height))).size !== 1 || box(options[0]).height < 44) found.push('the selector segments differ in height or are under 44px');
     if (options.some((option) => option.scrollWidth > option.clientWidth + 1)) found.push('a selector label is cut');
+    // The totals of 30 days: tiles with a disc, one figure on one line, inside its tile.
+    const totals = [...body.querySelectorAll('.history-totals > .family-device-face')];
+    if (totals.length !== 3 || totals.some((tile) => !tile.querySelector('.family-device-disc ha-icon'))) found.push('the totals are not three tiles with a disc');
+    for (const tile of totals) {
+      const value = tile.querySelector('.family-device-value');
+      const text = document.createRange();
+      text.selectNodeContents(value);
+      if (text.getBoundingClientRect().right > box(tile).right - 4 || text.getBoundingClientRect().left < box(tile.querySelector('.family-device-disc')).right || box(value).height > 26) found.push(`the total "${value.textContent.trim()}" does not fit its tile`);
+      if (Math.abs(box(tile).right - box(body).right) > 1 && tile === totals.at(-1)) found.push('the totals do not reach the edge of the page');
+    }
+    for (const node of body.querySelectorAll('*')) if (getComputedStyle(node).textTransform !== 'none') found.push(`"${node.textContent.trim().slice(0, 20)}" is not written as it is ("kWh")`);
     const lefts = new Set();
     for (const session of sessions) {
       const inner = box(session);
-      for (const cell of session.querySelectorAll('.history-table th, .history-table td, .history-badge, .history-title')) {
+      for (const cell of session.querySelectorAll('.history-table th, .history-table td, .history-badge, .history-head > *')) {
         const rect = box(cell);
         if (rect.right > inner.right - 12 || rect.left < inner.left + 12) found.push(`"${cell.textContent.trim().slice(0, 24)}" leaves its charge`);
       }
@@ -632,27 +667,34 @@ for (const width of WIDTHS) {
     }
     if (lefts.size !== 1) found.push('the columns of the charges do not line up');
     if (dialog.querySelector('.family-dialog-body')?.scrollWidth > dialog.querySelector('.family-dialog-body')?.clientWidth + 1) found.push('the history scrolls sideways');
+    if (dear && !/\d{3}[.,]\d\d/.test(totals[1]?.textContent)) found.push('the dear month was not set');
     return [...new Set(found)];
-  }, width);
+  }, { width, dear });
   checks++;
   historyChecks++;
-  console.log(`${problems.length ? 'FAIL' : 'PASS'}: charging history @ ${width}px${problems.length ? `: ${problems.join('; ')}` : ''}`);
+  console.log(`${problems.length ? 'FAIL' : 'PASS'}: charging history${dear ? ' of a dear month' : ''} @ ${width}px${problems.length ? `: ${problems.join('; ')}` : ''}`);
   if (problems.length) failures.push(`history ${width}`);
   await historyPage.close();
 }
 
 // The dialog pages (0.15.0): every row that opens a page or is a switch starts with its disc, what
-// is at its end is a chevron or the switch, and nothing scrolls sideways.
+// is at its end is a chevron or the switch, all at one right edge 12 px from the end of the tile;
+// tiles are one tile gap apart, every control is 44 px, and nothing is cut or scrolls sideways.
+const plan = (...steps) => ['.mode-chip', ...steps];
 const PAGES = {
-  'charging plan': [],
-  schedule: ['[data-action="choose-force-mode"][data-mode="schedule"]'],
-  'force charge': ['[data-action="choose-force-mode"][data-mode="now"]'],
-  intelligent: ['[data-action="choose-force-mode"][data-mode="intelligent"]'],
-  settings: ['[data-action="open-settings"]'],
+  'charging plan': plan(),
+  schedule: plan('[data-action="choose-force-mode"][data-mode="schedule"]', '[data-action="toggle-schedule-price"]'),
+  'force charge': plan('[data-action="choose-force-mode"][data-mode="now"]', '[data-action="toggle-force-now-timer"]', '[data-action="toggle-force-now-price"]'),
+  intelligent: plan('[data-action="choose-force-mode"][data-mode="intelligent"]'),
+  settings: plan('[data-action="open-settings"]'),
+  'charge policy': plan('[data-action="open-settings"]', '[data-action="open-submenu"]'),
+  'duty cycle': plan('[data-action="open-settings"]', '[data-action="edit"]'),
+  'charger details': ['.ev-node.smartevse_1 [data-action="open-charger-details"]'],
+  'charging history': ['.charging-history-launcher'],
 };
 let pageChecks = 0;
-for (const width of [320, 374]) {
-  const dialogPage = await browser.newPage({ viewport: { width, height: 844 }, deviceScaleFactor: 1 });
+for (const width of [320, 374, 500]) {
+  const dialogPage = await browser.newPage({ viewport: { width: width === 500 ? 1100 : width, height: 844 }, deviceScaleFactor: 1 });
   await dialogPage.goto(`${origin}/preview/index.html?theme=dark`);
   await dialogPage.waitForFunction(() => customElements.get('smartevse-flow-card'));
   for (const [name, steps] of Object.entries(PAGES)) {
@@ -662,7 +704,7 @@ for (const width of [320, 374]) {
       resetScenario('intelligent');
       const card = document.querySelector('smartevse-flow-card');
       await card.updateComplete;
-      for (const step of ['.mode-chip', ...steps]) {
+      for (const step of steps) {
         const target = card.shadowRoot.querySelector(step);
         if (!target) return [`${step} is missing`];
         target.click();
@@ -673,17 +715,50 @@ for (const width of [320, 374]) {
       const body = card.shadowRoot.querySelector('dialog .family-dialog-body');
       if (!body) return ['the page did not open'];
       const box = (node) => node.getBoundingClientRect();
-      const rows = [...body.querySelectorAll('.family-row')];
-      if (!rows.length) found.push('the page has no rows');
-      for (const row of rows) {
+      const shown = (node) => box(node).height > 1;
+      const content = body.querySelector('.dialog-content, .modal-options, .cost-history');
+      for (const row of body.querySelectorAll('.family-row')) {
         const label = row.querySelector('strong')?.textContent.trim();
-        const disc = row.firstElementChild;
-        if (!disc.matches('.family-row-disc') || Math.abs(box(disc).width - box(disc).height) > 1 || box(disc).left - box(row).left > 14) found.push(`"${label}" does not start with its disc`);
-        if (!row.lastElementChild.matches(row.getAttribute('role') === 'switch' ? '.family-switch' : '.family-row-next')) found.push(`"${label}" does not end with a chevron or its switch`);
         if (box(row).height < 44) found.push(`"${label}" is ${Math.round(box(row).height)}px tall`);
+        // A choice out of a list is its words in a tinted row: no icon, no check.
+        if (row.matches('.modal-option')) {
+          if (row.querySelector('ha-icon') || !row.matches('.family-toggle[aria-pressed]')) found.push(`"${label}" is not a plain choice`);
+          continue;
+        }
+        const disc = row.firstElementChild;
+        if (!disc.matches('.family-row-disc') || Math.abs(box(disc).width - box(disc).height) > 1 || Math.abs(box(disc).left - box(row).left - 12) > 1) found.push(`"${label}" does not start with its disc`);
+        // Beside a switch of its own the chevron follows the name; everywhere else it ends the row.
+        if (row.matches('.wizard-option-main')) continue;
+        if (!row.lastElementChild.matches(row.getAttribute('role') === 'switch' ? '.family-switch' : '.family-row-next')) found.push(`"${label}" does not end with a chevron or its switch`);
       }
+      for (const option of body.querySelectorAll('.wizard-option')) {
+        const [open, toggle] = option.children;
+        const label = toggle.getAttribute('aria-label');
+        const chevron = option.querySelector('.family-row-next');
+        const name = document.createRange();
+        name.selectNodeContents(chevron.previousSibling);
+        if (option.querySelectorAll('.family-row-next').length !== 1 || !chevron.closest('.wizard-option-title') || box(chevron).left - name.getBoundingClientRect().right > 8 ||
+          Math.abs((box(chevron).top + box(chevron).bottom) / 2 - (name.getBoundingClientRect().top + name.getBoundingClientRect().bottom) / 2) > 3) found.push(`the chevron of "${label}" does not follow its name`);
+        if (toggle.getAttribute('role') !== 'switch' || !open.textContent.includes(label)) found.push(`"${label}" has no switch of its name`);
+        for (const target of [open, toggle]) if (box(target).height < 44 || box(target).width < 44) found.push(`a target of "${label}" is ${Math.round(box(target).width)} x ${Math.round(box(target).height)}px`);
+        if (box(open).right > box(toggle).left + 0.5 || box(toggle.firstElementChild).left - Math.max(...[...open.querySelectorAll('strong, small')].map((node) => box(node).right)) < 11) found.push(`the words of "${label}" run up to its switch`);
+      }
+      // One right edge: what ends a row of a tile ends 12 px from the end of the tile.
+      for (const end of body.querySelectorAll('.family-switch, .family-row > .family-row-next:last-child, .family-fact-value, .history-table, .field-with-unit, .dialog-content > .family-group > .family-input')) {
+        const tile = end.closest('.family-surface');
+        if (shown(end) && Math.abs(box(tile).right - 12 - box(end).right) > 1) found.push(`${end.className} "${tile.textContent.trim().slice(0, 18)}" ends ${Math.round(box(tile).right - box(end).right)}px from the edge`);
+      }
+      // One tile gap between all tiles of the page, and between a page's notes and its tiles.
+      const parts = [...content.children].flatMap((node) => node.matches('.intelligent-plan, .intelligent-settings, .history-list') ? [...node.children] : [node]).filter(shown);
+      parts.slice(1).forEach((node, index) => {
+        const gap = box(node).top - box(parts[index]).bottom;
+        if (box(node).left <= box(parts[index]).left + 1 && Math.abs(gap - 8) > 1) found.push(`"${node.textContent.trim().slice(0, 18)}" is ${Math.round(gap)}px under the part above it`);
+      });
+      for (const control of card.shadowRoot.querySelectorAll('dialog :is(button, input)')) if (shown(control) && box(control).height < 43.5) found.push(`"${control.getAttribute('aria-label') || control.textContent.trim()}" is ${Math.round(box(control).height)}px tall`);
+      for (const input of body.querySelectorAll('input')) if (!input.matches('.family-input') || Number.parseFloat(getComputedStyle(input).fontSize) < 16) found.push(`the field "${input.dataset.entity}" is not the shared field`);
+      for (const text of body.querySelectorAll('strong, small, dt, dd, h3, p, td, th, .family-segment-label')) if (shown(text) && text.scrollWidth > text.clientWidth + 1 && getComputedStyle(text).display !== 'inline') found.push(`"${text.textContent.trim().slice(0, 24)}" is cut`);
       if (body.scrollWidth > body.clientWidth + 1) found.push('the page scrolls sideways');
-      return found;
+      return [...new Set(found)];
     }, steps);
     checks++;
     pageChecks++;
@@ -697,5 +772,5 @@ await browser.close();
 server.close();
 for (const note of notes) console.log(`NOTE: the page reported "${note}"`);
 console.log(failures.length ? `\nLAYOUT TEST FAILED (${failures.length} of ${checks})`
-  : `\nLAYOUT TEST OK (${checks - 1 - historyChecks - pageChecks} states, ${glowChecks} of them with the glow paint check, the scroll check, the history at ${historyChecks} widths and ${pageChecks} dialog pages)`);
+  : `\nLAYOUT TEST OK (${checks - 1 - historyChecks - pageChecks} states, ${glowChecks} of them with the glow paint check, the scroll check, ${historyChecks} checks of the history and ${pageChecks} dialog pages)`);
 process.exit(failures.length ? 1 : 0);
